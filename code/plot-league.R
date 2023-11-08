@@ -9,13 +9,6 @@ ffl_id(252353)
 
 x <- tidy_scores(useMatchup = FALSE)
 
-gaa <- bind_rows(
-  k5::gaa,
-  gaa %>% 
-    filter(seasonId == 2022) %>% 
-    mutate(seasonId = 2023)
-)
-
 x <- x %>% 
   select(-abbrev) %>% 
   left_join(gaa) %>% 
@@ -34,7 +27,17 @@ theme_gaa <- function(dat) {
     )
 }
 
-# score -------------------------------------------------------------------
+# points for --------------------------------------------------------------
+
+scale_fill_larger <- function(...) {
+  scale_fill_manual(
+    values = c(
+      RColorBrewer::brewer.pal(8, "Dark2"),
+      RColorBrewer::brewer.pal(8, "Set1")
+    ),
+    ...
+  )
+}
 
 x %>% 
   mutate(
@@ -65,13 +68,13 @@ x %>%
     nudge_y = -10
   ) +
   coord_flip() +
-  scale_fill_brewer(
-    palette = "Dark2",
-    direction = -1
+  scale_fill_larger() +
+  scale_y_continuous(
+    expand = expansion(mult = 0.01)
   ) +
   theme_gaa() +
   labs(
-    title = "Points Scored by Team (2023)",
+    title = "Points FOR by Team (2023)",
     x = "Team",
     y = "Points",
     fill = "Week"
@@ -86,26 +89,27 @@ ggsave(
 )
 
 
-# wins --------------------------------------------------------------------
-
+# points against ----------------------------------------------------------
 
 x %>% 
+  group_by(scoringPeriodId, matchupId) %>% 
   mutate(
-    scoringPeriodId = fct_rev(as.factor(scoringPeriodId))
+    against = (sum(points) - points) * -1
+  ) %>% 
+  ungroup() %>% 
+  mutate(
+    scoringPeriodId = fct_rev(as.factor(scoringPeriodId)),
   ) %>% 
   group_by(abbrev) %>% 
   mutate(
-    lbl_y = cumsum(expectedWins),
-    lbl_txt = ifelse(
-      test = expectedWins > 0,
-      yes = str_remove(as.character(round(expectedWins, 2)), "^0"),
-      no = ""
-    )
+    lbl_y = cumsum(against),
+    lbl_txt = round(against)
   ) %>% 
+  ungroup() %>% 
   ggplot(
     aes(
-      x = reorder(abbrev, expectedWins),
-      y = expectedWins,
+      x = reorder(abbrev, against),
+      y = against,
       fill = scoringPeriodId
     )
   ) + 
@@ -118,13 +122,66 @@ x %>%
       label = lbl_txt
     ),
     size = 4,
-    nudge_y = -0.05
+    nudge_y = 10
   ) +
-  scale_y_continuous(n.breaks = 8) +
-  scale_fill_brewer(
-    palette = "Dark2",
-    direction = -1,
+  coord_flip() +
+  scale_fill_larger() +
+  scale_y_continuous(expand = expansion(mult = 0.01)) +
+  theme_gaa() +
+  labs(
+    title = "Points AGAINST by Team (2023)",
+    x = "Team",
+    y = "Points",
+    fill = "Week"
   ) +
+  guides(fill = guide_legend(nrow = 1, reverse = TRUE))
+
+ggsave(
+  filename = sprintf("plots/against-week_%s.png", Sys.Date()),
+  height = 6,
+  width = 12,
+  dpi = 300
+)
+
+# wins --------------------------------------------------------------------
+
+x %>% 
+  mutate(
+    scoringPeriodId = fct_rev(as.factor(scoringPeriodId))
+  ) %>% 
+  group_by(abbrev) %>% 
+  mutate(
+    lbl_y = cumsum(expectedWins),
+    lbl_txt = ifelse(
+      test = expectedWins > 0.2,
+      yes = str_remove(as.character(round(expectedWins, 2)), "^0"),
+      no = ""
+    )
+  ) %>% 
+  ggplot(
+    aes(
+      x = reorder(abbrev, expectedWins),
+      y = expectedWins,
+      fill = scoringPeriodId
+    )
+  ) + 
+  geom_col(
+    color = "black",
+    # fill = "grey50"
+  ) +
+  geom_text(
+    mapping = aes(
+      y = lbl_y,
+      label = lbl_txt
+    ),
+    size = 4,
+    nudge_y = -0.1
+  ) +
+  scale_y_continuous(
+    n.breaks = 8, 
+    expand = expansion(mult = 0.01)
+  ) +
+  scale_fill_larger() +
   theme_gaa() +
   labs(
     title = "Expected Wins by Team (2023)",
@@ -132,10 +189,69 @@ x %>%
     y = "Expected Wins",
     fill = "Week"
   ) +
-  guides(fill = guide_legend(nrow = 1, reverse = TRUE))
+  guides(fill = guide_legend(nrow = 1, reverse = TRUE)) +
+  coord_flip()
 
 ggsave(
   filename = sprintf("plots/wins-week_%s.png", Sys.Date()),
+  height = 6,
+  width = 12,
+  dpi = 300
+)
+
+# bonus wins --------------------------------------------------------------
+
+x %>% 
+  mutate(
+    expectedBonus = as.integer(points > median(points)),
+    scoringPeriodId = fct_rev(as.factor(scoringPeriodId))
+  ) %>% 
+  pivot_longer(
+    cols = c(expectedWins, expectedBonus),
+    names_to = "winType",
+    values_to = "expectedWins"
+  ) %>% 
+  group_by(abbrev) %>% 
+  mutate(
+    lbl_y = cumsum(expectedWins),
+    lbl_txt = ifelse(
+      test = expectedWins > 0.2,
+      yes = str_remove(as.character(round(expectedWins, 2)), "^0"),
+      no = ""
+    )
+  ) %>% 
+  ggplot(
+    aes(
+      x = reorder(abbrev, expectedWins),
+      y = expectedWins,
+      fill = scoringPeriodId,
+      alpha = winType,
+      group = winType,
+      linewidth = winType
+    )
+  ) + 
+  geom_col(
+    color = "black"
+  ) +
+  scale_linewidth_manual(values = c(0.1, 0.5)) +
+  scale_alpha_manual(values = c(0.6, 1)) +
+  scale_y_continuous(
+    n.breaks = 8,
+    expand = expansion(mult = 0.01)
+  ) +
+  scale_fill_larger() +
+  theme_gaa() +
+  labs(
+    title = "Expected Wins by Team (2023)",
+    x = "Team",
+    y = "Expected Wins",
+    fill = "Week"
+  ) +
+  guides(fill = guide_legend(nrow = 1, reverse = TRUE)) +
+  coord_flip()
+
+ggsave(
+  filename = sprintf("plots/bonus-week_%s.png", Sys.Date()),
   height = 6,
   width = 12,
   dpi = 300
