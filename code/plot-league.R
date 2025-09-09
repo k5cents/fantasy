@@ -65,7 +65,7 @@ x %>%
       label = lbl_txt
     ),
     size = 4,
-    nudge_y = -10
+    nudge_y = -20
   ) +
   coord_flip() +
   scale_fill_larger() +
@@ -74,7 +74,7 @@ x %>%
   ) +
   theme_gaa() +
   labs(
-    title = "Points FOR by Team (2023)",
+    title = "Points FOR by Team (2024)",
     x = "Team",
     y = "Points",
     fill = "Week"
@@ -122,14 +122,14 @@ x %>%
       label = lbl_txt
     ),
     size = 4,
-    nudge_y = 10
+    nudge_y = 20
   ) +
   coord_flip() +
   scale_fill_larger() +
   scale_y_continuous(expand = expansion(mult = 0.01)) +
   theme_gaa() +
   labs(
-    title = "Points AGAINST by Team (2023)",
+    title = "Points AGAINST by Team (2024)",
     x = "Team",
     y = "Points",
     fill = "Week"
@@ -184,7 +184,7 @@ x %>%
   scale_fill_larger() +
   theme_gaa() +
   labs(
-    title = "Expected Wins by Team (2023)",
+    title = "Expected Wins by Team (2024)",
     x = "Team",
     y = "Expected Wins",
     fill = "Week"
@@ -242,7 +242,7 @@ x %>%
   scale_fill_larger() +
   theme_gaa() +
   labs(
-    title = "Expected Wins by Team (2023)",
+    title = "Expected Wins by Team (2024)",
     x = "Team",
     y = "Expected Wins",
     fill = "Week"
@@ -303,3 +303,73 @@ ggsave(
   width = 5, 
   dpi = 300
 )
+
+# -------------------------------------------------------------------------
+
+s <- league_standings()
+
+s %>% 
+  select(-abbrev) %>% 
+  left_join(gaa) %>% 
+  ggplot(aes(pointsFor, pointsAgainst)) + 
+  geom_label(aes(label = abbrev, fill = abbrev), family = "Ubuntu Mono") + 
+  coord_equal() + 
+  scale_fill_discrete(guide = "none") + 
+  # scale_y_continuous(limits = c(320, 475)) +
+  # scale_x_continuous(limits = c(320, 475)) +
+  theme_classic() + 
+  theme(text = element_text(family = "Ubuntu Mono")) + 
+  geom_abline(slope = 1, intercept = 0, linetype = 2)
+
+ggsave(
+  sprintf("plots/scatter-for-against_%s.png", Sys.Date()), 
+  height = 6, 
+  width = 6, 
+  dpi = 300
+)
+
+
+# -------------------------------------------------------------------------
+
+x %>% 
+  filter(points > 0) %>% 
+  mutate(bonus = points >= 100) %>% 
+  ggplot(aes(x = scoringPeriodId, y = points, color = abbrev)) + 
+  geom_line(size = 3) + 
+  geom_point(color = "black", size = 5, aes(shape = bonus)) + 
+  facet_wrap(~abbrev, nrow = 2) +
+  scale_color_discrete(guide = "none") +
+  coord_cartesian(ylim = c(50, 150)) +
+  geom_hline(yintercept = 100, linetype = 2) +
+  scale_shape_discrete(guide = "none") +
+  theme_classic() +
+  theme(
+    strip.background = element_rect(fill = "grey70")
+  )
+
+ggsave(
+  sprintf("plots/points_history_%s.png", Sys.Date()), 
+  height = 8, 
+  width = 12, 
+  dpi = 300
+)
+
+# -------------------------------------------------------------------------
+
+calculate_streak <- function(points) {
+  streak_data <- rle(points > 100)
+  streaks <- unlist(lapply(seq_along(streak_data$lengths), function(i) {
+    if (streak_data$values[i]) {
+      seq_len(streak_data$lengths[i])
+    } else {
+      rep(0, streak_data$lengths[i])
+    }
+  }))
+  return(streaks)
+}
+
+zz <- z %>%
+  group_by(seasonId, abbrev) %>%
+  arrange(scoringPeriodId) %>%
+  mutate(streak = calculate_streak(points)) %>%
+  ungroup()

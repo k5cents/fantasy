@@ -4,7 +4,7 @@ library(glue)
 library(stringr)
 
 # get the live scoreboard
-dat <- live_scoring(leagueId = "252353", yetToPlay = TRUE, bonusWin = TRUE)
+x <- live_scoring(leagueId = "252353", yetToPlay = TRUE, bonusWin = TRUE)
 
 # use standard abbrevs
 gaa <- data.frame(
@@ -18,23 +18,30 @@ x <- x %>%
   left_join(gaa, by = "teamId") %>% 
   relocate(abbrev, .before = 1)
 
+round_pad <- function(x, width = 5) {
+  y <- character(length = length(x))
+  y[x >= 100] <- formatC(x[x >= 100], format = "f", flag = "0", digits = 1)
+  y[x <  100] <- formatC(x[x <  100], format = "f", flag = "0", digits = 2)
+  y <- str_pad(y, width = width, side = "right", pad = "0")
+}
+
 # function to return the scoreboard string
-print_scoreboard <- function(dat, matchId) {
-  y <- dat %>% 
+print_scoreboard <- function(x, matchId) {
+  y <- x %>% 
     filter(
       matchupId == matchId
     ) %>% 
     mutate(
       TEAM = as.character(abbrev),
-      LIVE = round(totalPointsLive, 1),
-      PROJ = round(totalProjectedPointsLive, 1),
+      LIVE = round_pad(totalPointsLive),
+      PROJ = round_pad(totalProjectedPointsLive),
       PLAY = paste(9 - toPlay, 9, sep = "/"),
       .keep = "none"
     ) %>% 
     mutate(
       across(
         everything(),
-        ~str_pad(., width = 5)
+        ~str_pad(., width = 5, side = "left", pad = " ")
       )
     )
   
@@ -47,7 +54,7 @@ print_scoreboard <- function(dat, matchId) {
   
   # add the time stamp row
   out <- c(
-    format(Sys.time(), "WEEK: 8 %m/%d %H:%M"),
+    format(Sys.time(), glue("WEEK {unique(x$currentMatchupPeriod)} %m/%d %H:%M")),
     "-------------------",
     out
   )
@@ -55,4 +62,4 @@ print_scoreboard <- function(dat, matchId) {
   cat(out, sep = "\n")
 }
 
-print_scoreboard(dat, matchId = 40)
+print_scoreboard(x, matchId = 50)
