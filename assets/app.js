@@ -1,0 +1,482 @@
+/* Shared runtime for the GAA site.
+   Plot and d3 arrive as globals from the vendored UMD bundles (load order
+   matters: d3 first, Plot second). */
+
+const d3 = globalThis.d3;
+export const Plot = globalThis.Plot;
+
+/* ── owner identity ───────────────────────────────────────────────────────
+   Twelve owners have appeared since 2015. Each gets one colour used on every
+   page -- charts, table chips, the head-to-head matrix -- so a colour means
+   the same person everywhere. Hues are spaced for separation and tuned to sit
+   legibly on both the dark and light surfaces. */
+
+export const OWNERS = {
+  ANGS: "#e8b339", BILL: "#56a8e8", CART: "#f4795b", CHAR: "#c77dff",
+  COLN: "#34d399", CORE: "#f472b6", JUST: "#a3e635", KIER: "#2dd4bf",
+  KYLE: "#fb923c", NICK: "#8b7fe8", PEPE: "#38bdf8", ROWN: "#94a3b8",
+};
+export const ownerColor = (a) => OWNERS[a] ?? "#7a808a";
+
+/** An owner's chip, linked to their manager page. `extra` is appended inside the chip
+ *  (e.g. a title star) so it shares the link. */
+export const ownerTag = (a, extra = "") =>
+  `<a class="owner" href="/manager/${a}/" style="--owner:${ownerColor(a)}">${a}${extra}</a>`;
+
+/** A pair's rivalry page. Built once per pair in alphabetical order, so either
+ *  argument order lands on the same page. */
+export const rivalryHref = (a, b) => `/rivalry/${[a, b].sort().join("-")}/`;
+export const ownerScale = () => ({
+  type: "categorical",
+  domain: Object.keys(OWNERS),
+  range: Object.values(OWNERS),
+});
+
+/* ── theme ───────────────────────────────────────────────────────────────
+   Charts can't inherit CSS variables for mark fills (Plot's ordinal legend
+   won't resolve them), so read the computed values once per theme change and
+   hand real colours to Plot. */
+
+const readTheme = () => {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  return {
+    dark: matchMedia("(prefers-color-scheme: dark)").matches &&
+          document.documentElement.dataset.theme !== "light",
+    fg: v("--fg"), muted: v("--muted"), dim: v("--dim"),
+    border: v("--border"), surface: v("--surface"), bg: v("--bg"),
+    accent: v("--accent"), pos: v("--pos"), neg: v("--neg"),
+  };
+};
+
+export let theme = readTheme();
+const themeSubs = new Set();
+
+export function onTheme(fn) {
+  themeSubs.add(fn);
+  return () => themeSubs.delete(fn);
+}
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  // let the CSS custom properties settle before re-reading them
+  requestAnimationFrame(() => {
+    theme = readTheme();
+    themeSubs.forEach((fn) => fn(theme));
+  });
+});
+
+/* Shared Plot options. Spread into every Plot.plot() call. */
+export const base = (extra = {}) => ({
+  style: {
+    fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    fontSize: "12px",
+    background: "transparent",
+    color: theme.fg,
+  },
+  ...extra,
+});
+
+/* ── data ────────────────────────────────────────────────────────────────── */
+
+const cache = new Map();
+
+/** Fetch JSON once per path. Baked archive files are immutable, so caching
+ *  them in-page is free; pass {fresh:true} for anything the updater rewrites. */
+export async function loadJSON(path, { fresh = false } = {}) {
+  if (!fresh && cache.has(path)) return cache.get(path);
+  const url = fresh ? `${path}?t=${Date.now()}` : path;
+  const res = await fetch(url, fresh ? { cache: "no-store" } : {});
+  if (!res.ok) throw new Error(`${path} → HTTP ${res.status}`);
+  const data = await res.json();
+  if (!fresh) cache.set(path, data);
+  return data;
+}
+
+/** Build-time snapshot inlined by build-site.R, so a page still renders
+ *  something useful before (or without) a successful fetch. */
+export function inlined(id) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  try { return JSON.parse(el.textContent); } catch { return null; }
+}
+
+/* ── rendering ───────────────────────────────────────────────────────────
+   One helper drives every chart: redraw on container resize AND on theme
+   change, and never redraw for a width that hasn't actually changed (Plot
+   re-renders are cheap but not free, and ResizeObserver fires a lot). */
+
+export function responsive(el, draw) {
+  if (typeof el === "string") el = document.querySelector(el);
+  if (!el) return;
+  let lastWidth = 0;
+
+  const render = (width) => {
+    try {
+      el.replaceChildren(draw(width, theme));
+    } catch (err) {
+      console.error(err);
+      el.replaceChildren(Object.assign(document.createElement("div"), {
+        className: "error", textContent: `Chart failed: ${err.message}`,
+      }));
+    }
+  };
+
+  new ResizeObserver(([entry]) => {
+    const w = Math.floor(entry.contentRect.width);
+    if (!w || w === lastWidth) return;
+    lastWidth = w;
+    render(w);
+  }).observe(el);
+
+  onTheme(() => lastWidth && render(lastWidth));
+
+  // Width and theme are the only things `responsive` watches. A chart whose
+  // *content* changes -- a toggle switching which series is drawn -- calls
+  // redraw() to re-run the same draw function at the current width.
+  return { redraw: () => lastWidth && render(lastWidth) };
+}
+
+export function fail(el, err) {
+  if (typeof el === "string") el = document.querySelector(el);
+  console.error(err);
+  if (el) el.replaceChildren(Object.assign(document.createElement("div"), {
+    className: "error", textContent: String(err.message ?? err),
+  }));
+}
+
+
+/* ── sortable tables ─────────────────────────────────────────────────────
+   Each column owns both its sort value and its cell renderer, so the header
+   list and the row markup can't drift out of order.
+
+   columns: { key, label, value?, cell, num?, asc?, help? }
+     key    identifies the column and, by default, the field to sort on
+     value  optional accessor for the sort value (defaults to d[key])
+     cell   (d, i) -> innerHTML for the cell
+     num    right-align with tabular figures
+     asc    sort ascending on first click (default: descending)
+*/
+export function sortableTable(target, { columns, rows, sort, desc }) {
+  const el = typeof target === "string" ? document.querySelector(target) : target;
+  if (!el) return { update() {} };
+
+  let data = rows;
+  let key = sort ?? columns[0].key;
+  let dir = desc ?? !(columns.find((c) => c.key === key)?.asc);
+
+  const valueOf = (col) => col.value ?? ((d) => d[col.key]);
+
+  function draw() {
+    const col = columns.find((c) => c.key === key) ?? columns[0];
+    const get = valueOf(col);
+    const sorted = [...data].sort((a, b) => {
+      const A = get(a), B = get(b);
+      const cmp = typeof A === "string" && typeof B === "string"
+        ? A.localeCompare(B)
+        : (A ?? 0) - (B ?? 0);
+      return dir ? -cmp : cmp;
+    });
+
+    const head = columns.map((c) => {
+      const active = c.key === key;
+      const aria = active ? (dir ? "descending" : "ascending") : "none";
+      return `<th data-key="${c.key}" tabindex="0" role="columnheader"` +
+        ` aria-sort="${aria}" class="sortable${active ? " sorted" : ""}"` +
+        (c.help ? ` title="${c.help}"` : "") +
+        `>${c.label}<span class="sort-arrow">${active ? (dir ? "↓" : "↑") : ""}</span></th>`;
+    }).join("");
+
+    const body = sorted.map((d, i) => "<tr>" + columns.map((c) =>
+      `<td${c.num ? ' class="num"' : ""}>${c.cell(d, i)}</td>`).join("") + "</tr>").join("");
+
+    el.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body}</tbody>`;
+
+    el.querySelectorAll("th.sortable").forEach((th) => {
+      const pick = () => {
+        const k = th.dataset.key;
+        if (k === key) dir = !dir;
+        else { key = k; dir = !(columns.find((c) => c.key === k)?.asc); }
+        draw();
+      };
+      th.addEventListener("click", pick);
+      th.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); }
+      });
+    });
+  }
+
+  draw();
+  // swapping the rows (e.g. picking another season) keeps the current sort
+  return { update(next) { data = next; draw(); } };
+}
+
+
+/* ── continuous colour ───────────────────────────────────────────────────
+   House convention: anything encoding a continuous value uses viridis.
+   Categorical things (which owner) use OWNERS above; the two never mix.
+
+   `begin` lifts the floor off viridis's darkest purple (#440154), which is
+   nearly invisible against this site's near-black background. The ggplot
+   originals did the same thing with scale_fill_viridis_c(begin=, end=). */
+export const viridis = (domain = [0, 1], { begin = 0.12, end = 1 } = {}) =>
+  d3.scaleSequential(domain, (t) => d3.interpolateViridis(begin + t * (end - begin)))
+    .clamp(true);
+
+/** Black or white text, chosen by the background's relative luminance.
+ *  A sequential ramp runs dark to bright, so neither one works throughout. */
+export function textOn(bg) {
+  const c = d3.rgb(bg);
+  const L = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  return L > 0.58 ? "#15181c" : "#ffffff";
+}
+
+/* ── segmented control ─────────────────────────────────────
+   Two of the ported charts differ only in which series they draw (points for
+   vs against, expected wins vs wins above the median). Showing them as one
+   chart with a switch invites the comparison the two separate PNGs never
+   could, and halves the scrolling.
+
+   items: { value, label, help? }  — onPick receives the new value. */
+
+export function segmented(target, items, onPick, initial = items[0].value) {
+  const el = typeof target === "string" ? document.querySelector(target) : target;
+  if (!el) return;
+  let value = initial;
+
+  el.className = "seg";
+  el.setAttribute("role", "group");
+  el.innerHTML = items.map((it) =>
+    `<button type="button" data-value="${it.value}"` +
+    ` aria-pressed="${it.value === value}"` +
+    (it.help ? ` title="${it.help}"` : "") + `>${it.label}</button>`).join("");
+
+  el.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-value]");
+    if (!btn || btn.dataset.value === value) return;
+    value = btn.dataset.value;
+    el.querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-pressed", b.dataset.value === value));
+    onPick(value);
+  });
+}
+
+/* ── formatting ──────────────────────────────────────────────────────────── */
+
+export const fmt = {
+  pts: (n) => d3.format(",.1f")(n),
+  int: (n) => d3.format(",d")(Math.round(n)),
+  pct: (n) => d3.format(".0%")(n),
+  rec: (w, l, t) => (t ? `${w}-${l}-${t}` : `${w}-${l}`),
+  ord: (n) => {
+    const s = ["th", "st", "nd", "rd"], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  },
+};
+
+/* ── season progress ─────────────────────────────────────────────────────── */
+
+/* The last scoring period with any points on the board. A week already in the
+   payload but not yet played comes back all zeroes; a week HALF played comes
+   back half scored, so on its own this over-reports from Sunday lunchtime
+   until the week is done. It is the lower bound, not the answer. */
+export function lastWeekPlayed(scores) {
+  if (!scores?.length) return 0;
+  return d3.max(
+    d3.rollups(scores, (v) => d3.sum(v, (d) => d.points), (d) => d.scoringPeriodId)
+      .filter(([, pts]) => pts > 0),
+    ([week]) => week,
+  ) ?? 0;
+}
+
+/* The one eyebrow line every cumulative page uses.
+   `status.week` is the week in PLAY and would over-report all week, so the
+   updater publishes `status.complete`: the last week whose results are final.
+   Neither source is trustworthy alone -- `complete` runs ahead in the
+   offseason, when ESPN's period sits past the last game played, and it can
+   also go stale if the updater loses the live feed mid-week. Taking the lower
+   of the two means a week has to be both final upstream and actually scored
+   here before a page claims it. Missing `complete` (a status.json written by
+   an older updater) falls back to the data alone. */
+export const weeksThrough = (status, scores) =>
+  Math.min(status?.complete ?? Infinity, lastWeekPlayed(scores));
+
+export const throughWeek = (status, scores) => {
+  const week = weeksThrough(status, scores);
+  return week
+    ? `${status?.season} · through week ${week}`
+    : `${status?.season} · no games played yet`;
+};
+
+/* Scores trimmed to the weeks that are actually in the books. Every
+   cumulative number -- H2H, median wins, expected wins, season totals -- has
+   to come from this rather than from the raw payload, or a Sunday afternoon
+   silently counts a half-finished week and the page contradicts itself: a
+   2-0 record next to an H2H of 2 after one week. The live page is the one
+   place that WANTS the in-progress week, and it reads live.json instead. */
+export const playedScores = (scores, status) => {
+  const through = weeksThrough(status, scores);
+  return (scores ?? []).filter((d) => d.scoringPeriodId <= through);
+};
+
+/* ── season baselines ────────────────────────────────────────────────────
+   The league has run with 8 teams and with 10. Fewer teams leaves deeper
+   rosters, so raw scoring drifts with league size -- and with scoring rules
+   and the NFL itself. Rather than model any of that, every normalized number
+   compares a score to the season it was scored in: `z` in standard deviations
+   from the season mean, `plus` as a percentage of it (100 = average).
+
+   Pass regular-season matchup rows (history.json filtered on isRegular);
+   playoff matchups span two NFL weeks and would inflate the baseline. Rows are
+   annotated in place; the per-season baselines are returned. */
+export function seasonBaselines(reg) {
+  const league = d3.rollup(reg, (v) => ({
+    teams: new Set(v.map((d) => d.abbrev)).size,
+    mean: d3.mean(v, (d) => d.totalPoints),
+    sd: d3.deviation(v, (d) => d.totalPoints),
+  }), (d) => d.seasonId);
+
+  for (const d of reg) {
+    const lg = league.get(d.seasonId);
+    d.margin = d.totalPoints - d.pointsAgainst;
+    d.z = (d.totalPoints - lg.mean) / lg.sd;
+    d.marginZ = d.margin / lg.sd;
+    d.plus = (100 * d.totalPoints) / lg.mean;
+    d.paPlus = (100 * d.pointsAgainst) / lg.mean;
+  }
+  return league;
+}
+
+/* ── history, archive plus the season in progress ────────────────────────
+   history.json ends with the last season baked from the k5 package; the
+   current season lives in /data/ until it is baked at season's end. This
+   rebuilds its completed regular-season weeks into history.json's own shape,
+   so every all-time page -- records, managers, rivalries -- is current the
+   Monday a week ends, not the following summer. Rows it adds carry
+   `live: true`.
+
+   Only weeks that are in the books count (playedScores), and only the regular
+   season: current-season playoffs arrive with the bake, bracket and all. Once
+   a season IS in the archive its /data/ copy is ignored, so a re-bake never
+   double-counts. Any failure here just returns the archive. */
+export async function loadHistory() {
+  const archive = await loadJSON("/archive/history.json");
+  try {
+    const [status, scores] = await Promise.all([
+      loadJSON("/data/status.json", { fresh: true }),
+      loadJSON("/data/scores.json", { fresh: true }),
+    ]);
+    return archive.concat(currentSeason(archive, status, scores));
+  } catch {
+    return archive;
+  }
+}
+
+function currentSeason(archive, status, scores) {
+  if (!scores?.length) return [];
+  const season = scores[0].seasonId;
+  if (archive.some((d) => d.seasonId === season)) return [];
+
+  const rows = [];
+  for (const [week, games] of d3.group(playedScores(scores, status), (d) => d.scoringPeriodId)) {
+    const median = d3.median(games, (d) => d.points);
+    const byMatchup = d3.group(games, (d) => d.matchupId);
+    for (const d of games) {
+      const opp = byMatchup.get(d.matchupId)?.find((o) => o.teamId !== d.teamId);
+      if (!opp) continue;   // a bye, or half a pair: not a game
+      const outcome = d.points > opp.points ? "WIN" : d.points < opp.points ? "LOSS" : "TIE";
+      rows.push({
+        seasonId: season, matchupPeriodId: week, matchupId: d.matchupId,
+        teamId: d.teamId, abbrev: d.abbrev, opponent: opp.abbrev, isHome: d.isHome,
+        isRegular: true, playoffTierType: "NONE",
+        totalPoints: d.points, espnPoints: d.points, kickerAdj: 0,
+        isWinner: outcome === "WIN", outcome, espnWinner: outcome === "WIN", corrected: false,
+        medianLine: median, medianWin: d.points > median,
+        medianOutcome: d.points > median ? "WIN" : "LOSS",
+        expectedWins: d.expectedWins,
+        pointsAgainst: opp.points,
+        live: true,
+      });
+    }
+  }
+  return rows;
+}
+
+/* ── lineups: coaching grades ────────────────────────────────────────────
+   One row per team per regular-season week, 2018 onward: `actual` (what the
+   started lineup scored), `optimal` (the best legal lineup from the same
+   roster, in hindsight) and `autopilot` (what ESPN's projected-best lineup
+   actually scored). Archive from R/bake-lineups.R, current season from the
+   updater, merged the same way as loadHistory().
+
+   Each row gains:
+     eff        actual / optimal
+     left       points left on the bench
+     vsAuto     actual - autopilot: + means you beat ESPN's own lineup
+     lineupLoss lost, but the best lineup would have won
+     perfect    started the best possible lineup
+     coachPlus  eff against that season's league-wide efficiency, 100 = average
+
+   Coach+ exists for the same reason as PF+: bench depth -- and so the room to
+   leave points behind -- moves with league size, so raw efficiency isn't
+   comparable between an 8-team and a 10-team year. */
+export async function loadLineups() {
+  const archive = await loadJSON("/archive/lineups.json");
+  let live = [];
+  try {
+    const cur = await loadJSON("/data/lineups.json", { fresh: true });
+    const baked = new Set(archive.map((d) => d.seasonId));
+    live = cur.filter((d) => !baked.has(d.seasonId)).map((d) => ({ ...d, live: true }));
+  } catch { /* the archive stands on its own */ }
+
+  const rows = archive.concat(live);
+  const leagueEff = d3.rollup(rows, (v) => d3.sum(v, (d) => d.actual) / d3.sum(v, (d) => d.optimal),
+                              (d) => d.seasonId);
+  for (const d of rows) {
+    d.eff = d.optimal > 0 ? d.actual / d.optimal : 1;
+    d.left = d.optimal - d.actual;
+    d.vsAuto = d.autopilot == null ? null : d.actual - d.autopilot;
+    d.lineupLoss = d.opponentActual != null && d.actual < d.opponentActual && d.optimal > d.opponentActual;
+    d.perfect = d.left < 0.005;
+    d.leagueEff = leagueEff.get(d.seasonId);
+    d.coachPlus = (100 * d.eff) / d.leagueEff;
+  }
+  return rows;
+}
+
+/** Coaching totals for any set of lineup rows (a manager, a season, a pair).
+ *  Coach+ is actual points against what a league-average coach would have got
+ *  from the same rosters, so a big week counts for more than a quiet one. */
+export function coachingSummary(rows) {
+  const games = rows.length;
+  const actual = d3.sum(rows, (d) => d.actual);
+  const optimal = d3.sum(rows, (d) => d.optimal);
+  const auto = rows.filter((d) => d.vsAuto != null);
+  return {
+    games,
+    seasons: new Set(rows.map((d) => d.seasonId)).size,
+    eff: optimal ? actual / optimal : null,
+    coachPlus: optimal ? (100 * actual) / d3.sum(rows, (d) => d.optimal * d.leagueEff) : null,
+    left: games ? d3.mean(rows, (d) => d.left) : null,
+    vsAuto: auto.length ? d3.mean(auto, (d) => d.vsAuto) : null,
+    // About four weeks in ten, a lineup IS ESPN's projected lineup, so "beat
+    // autopilot" is only meaningful for the weeks a manager overrode it: how
+    // often they did, and how often the override paid off.
+    overrode: auto.length ? auto.filter((d) => Math.abs(d.vsAuto) > 0.005).length / auto.length : null,
+    rightCalls: (() => {
+      const calls = auto.filter((d) => Math.abs(d.vsAuto) > 0.005);
+      return calls.length ? calls.filter((d) => d.vsAuto > 0).length / calls.length : null;
+    })(),
+    lineupLosses: rows.filter((d) => d.lineupLoss).length,
+    perfect: rows.filter((d) => d.perfect).length,
+  };
+}
+
+/** Mark the current page in the nav without hand-editing each file. */
+export function markNav() {
+  const here = location.pathname.replace(/index\.html$/, "").replace(/\/$/, "") || "/";
+  document.querySelectorAll(".nav a").forEach((a) => {
+    const href = new URL(a.href).pathname.replace(/index\.html$/, "").replace(/\/$/, "") || "/";
+    if (href === here) a.setAttribute("aria-current", "page");
+  });
+}
+markNav();

@@ -1,0 +1,36 @@
+<!--meta
+title: {{OWNER}} — GAA
+desc: Every season, rivalry and record for {{OWNER}} in the GAA fantasy football league.
+script: p-manager.js
+each: owner
+-->
+<div class="page-head">
+  <div class="eyebrow" id="eyebrow">Manager</div>
+  <h1 id="owner-name" data-owner="{{OWNER}}">{{OWNER}}</h1>
+</div>
+<section>
+  <div class="tiles" id="tiles"></div>
+</section>
+<section id="now" hidden>
+  <h2 id="now-title">This season</h2>
+  <div class="tiles" id="now-tiles"></div>
+</section>
+<section>
+  <h2>Season by season</h2>
+  <div class="card"><div class="chart" id="season-chart"></div></div>
+  <div class="card"><div class="table-wrap"><table id="season-table"></table></div></div>
+</section>
+<section>
+  <h2>Rivalries</h2>
+  <div class="card"><div class="table-wrap"><table id="rivals"></table></div></div>
+</section>
+<section>
+  <h2>Record games</h2>
+  <div class="card"><div id="games"></div></div>
+</section>
+<p class="rec-note">
+  Regular season only, including the current season through its last
+  completed week. <strong>PF+</strong> is points per game as a percentage of that
+  season&rsquo;s league average (100 is average), and <strong>σ</strong> is
+  standard deviations from it &mdash; see <a href="/records/">Records</a>.
+</p>

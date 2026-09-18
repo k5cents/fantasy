@@ -1,0 +1,21 @@
+Add to ~/services/caddy/Caddyfile on k5hub, then:
+
+    docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+------------------------------------------------------------------
+# GAA - fantasy football league site (k5aux)
+fantasy.k5cents.com {
+	reverse_proxy k5aux.lan:8770
+}
+------------------------------------------------------------------
+
+Also required, in order:
+
+1. Cloudflare: CNAME  fantasy -> vpn.k5cents.com, proxy status DNS ONLY
+   (grey cloud). Orange cloud breaks ACME TLS-ALPN and Caddy will not issue.
+2. No router change: 80/443 already forward to k5hub (192.168.1.182).
+3. Optional, avoids NAT hairpin for LAN clients: add a Pi-hole local DNS
+   record fantasy.k5cents.com -> 192.168.1.182 on BOTH k5hub and k5aux.
+4. Update the checked-in snapshot at
+   homelab/devices/k5hub/config/caddy/Caddyfile, which already drifts from
+   the live file.

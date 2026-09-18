@@ -1,0 +1,31 @@
+# ~/services/gaa/compose.yml on k5aux
+#
+# gaa-web deliberately has no Dockerfile: it is stock Caddy with the built site
+# bind-mounted read-only, so shipping a chart change is one rsync with no
+# container rebuild and no downtime.
+#
+# `data/` is a bind mount rather than a named volume so the live JSON rides the
+# nightly ~/services -> k5nas rsync and can be read over SSH when debugging.
+
+services:
+  gaa-web:
+    image: caddy:2-alpine
+    container_name: gaa-web
+    restart: unless-stopped
+    ports:
+      - "8770:8770"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
+      - ./data:/srv/data:ro
+
+  gaa-data:
+    build: ./updater
+    container_name: gaa-data
+    restart: unless-stopped
+    environment:
+      FFL_LEAGUE_ID: "252353"
+      OUT_DIR: "/srv/data"
+      TZ: "America/New_York"
+    volumes:
+      - ./data:/srv/data

@@ -1,0 +1,53 @@
+# gaa-data
+
+Writes the JSON the site reads. Runs as PID 1 in a loop rather than under cron
+or a systemd timer, because the cadence depends on the data: poll fast only
+while games are running, stop once everything is final, sleep overnight, back
+off when ESPN is unhappy. A per-minute timer would pay R's startup 1,440 times
+a day to re-derive that same decision and would discard the in-process caches
+between runs.
+
+| File | Source | Cadence |
+|---|---|---|
+| `status.json` | derived | every pass |
+| `scores.json` | `tidy_scores(useMatchup = FALSE)` | hourly |
+| `standings.json` | `league_standings()` | hourly |
+| `sim.json` | `league_simulation()` | hourly |
+| `odds.json` | `sim.json`, appended whenever ESPN's odds change | with `sim.json` |
+| `schedule.json` | `tidy_schedule()` | daily |
+| `lineups.json` | box scores via `lineups.R`: actual, optimal and autopilot per team-week | as each week completes, then daily |
+
+## Environment
+
+| Variable | Default | Notes |
+|---|---|---|
+| `FFL_LEAGUE_ID` | `252353` | public league; no cookie needed |
+| `OUT_DIR` | `/srv/data` | bind-mounted to `~/services/gaa/data` |
+| `TZ` | `America/New_York` | must be a zone name, never a fixed offset |
+| `MIN_INTERVAL` | `3` | seconds between outbound calls |
+| `ONCE` | unset | set to run a single pass and exit |
+
+## Behaviour worth knowing
+
+- **Nothing is overwritten on failure.** The previous file stays, so the site
+  shows the last good numbers rather than an error. After three consecutive
+  failures `status.json` flips to `stale` and Uptime Kuma alerts.
+- **A zero-row result counts as a failure.** `league_simulation()` and
+  `live_scoring()` both return an empty frame before the draft, so without this
+  August would overwrite good files with empty ones.
+- **`odds.json` is the one file that can't be rebuilt.** ESPN serves only its
+  latest simulation, so the playoff-odds trend is recorded as it happens and
+  kept across seasons. An unreadable `odds.json` is left in place rather than
+  restarted; back it up before touching `data/` on the Pi.
+- **Writes are atomic** (temp file plus rename). Without that the web container
+  eventually serves a half-written file to a polling browser.
+- **`ffl_info()` is never called from the loop body** — it is a live request.
+  It's cached for six hours; every other response already carries `seasonId`
+  and `scoringPeriodId`.
+- **`seasonId` is passed explicitly everywhere.** `ffl_api()`'s default is a
+  hard-coded year that goes silently wrong each September.
+
+## Locally
+
+    make refresh     # one pass into ./data
+    make serve       # preview, with ./data copied into _site/data

@@ -1,0 +1,28 @@
+<!--meta
+title: {{A}} vs {{B}} — GAA
+desc: Every game between {{A}} and {{B}} in the GAA fantasy football league.
+script: p-rivalry.js
+each: pair
+index: /records/
+-->
+<div class="page-head">
+  <div class="eyebrow" id="eyebrow">Rivalry</div>
+  <h1 id="pair" data-a="{{A}}" data-b="{{B}}">{{A}} vs {{B}}</h1>
+</div>
+<section>
+  <div class="tiles" id="tiles"></div>
+</section>
+<section id="margins-section">
+  <h2>Every meeting</h2>
+  <div class="card"><div class="chart" id="margins"></div></div>
+  <div class="card"><div class="table-wrap"><table id="games"></table></div></div>
+</section>
+<section id="records-section">
+  <h2>Records</h2>
+  <div class="card"><div id="records"></div></div>
+</section>
+<p class="rec-note">
+  The series record counts the regular season; playoff and consolation games
+  are listed as played and counted separately. Before 2019 the archive is the
+  only copy of these games &mdash; see <a href="/about/">About</a>.
+</p>

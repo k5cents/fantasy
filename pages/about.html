@@ -1,0 +1,116 @@
+<!--meta
+title: About — GAA
+desc: Where the data comes from, how it updates, and what the asterisks mean.
+-->
+<div class="page-head">
+  <div class="eyebrow">Colophon</div>
+  <h1>How this works</h1>
+</div>
+
+<div class="prose">
+<section>
+  <h2>Where the numbers come from</h2>
+  <p>
+    Current-season data is pulled from ESPN&rsquo;s fantasy API with
+    <a href="https://github.com/k5cents/fflr">fflr</a>, an R package that wraps
+    the undocumented v3 endpoints. League 252353 is public, so nothing here
+    needs a login or a cookie.
+  </p>
+  <p>
+    The data refreshes on its own. During Sunday game windows the scoreboard
+    updates about once a minute; standings and season charts refresh hourly;
+    nothing is fetched overnight. If a fetch fails, the last good numbers stay
+    on the page rather than being replaced by an error.
+  </p>
+</section>
+
+<section>
+  <h2>The archive is the only copy</h2>
+  <p>
+    ESPN no longer serves this league&rsquo;s early seasons. Requests for 2015
+    through 2017 return <code>404</code>, and 2018 returns <code>401</code> &mdash;
+    with or without credentials. Everything before 2019 on this site comes from a
+    local copy captured while it was still available.
+  </p>
+  <p>
+    That copy stores each game as it was <em>actually played</em>, which matters
+    for one season in particular.
+  </p>
+</section>
+
+<section>
+  <h2>2022 is corrected</h2>
+  <p>
+    Before the 2023 season ESPN changed kicker scoring to per-yard and
+    recomputed 2022 under the new rules. That flipped exactly one game: week 1,
+    where KIER beat ANGS by <strong>0.02</strong> points as played, but loses by
+    0.08 under the revision.
+  </p>
+  <p>
+    One game, and it decided the season. ESPN seeded the playoff bracket from
+    its own revised standings, which put CART in the field at the 4 seed and
+    left KIER out. Under the scoring actually in force in 2022, that seed
+    belongs to KIER &mdash; same 15 wins as CART, 32 more points for.
+  </p>
+  <p>
+    Replaying the bracket with every team&rsquo;s real postseason totals: KIER
+    beats BILL 200.14&ndash;195.38 in the semifinal, CHAR beats ANGS as actually
+    played, and KIER beats CHAR 203.26&ndash;146.60 in the final. So this site
+    records <strong>KIER as the 2022 champion</strong>.
+  </p>
+  <p>
+    That is an inference, and worth being plain about. What supports it: the
+    seeding rule used here &mdash; head-to-head plus median wins, ties broken on
+    points for &mdash; reproduces the bracket ESPN actually ran when it is fed
+    ESPN&rsquo;s numbers. Fed the as-played numbers, the same rule seeds KIER.
+    Only one game in the reconstruction was never played, KIER against BILL;
+    every other score is real, and both are two-week postseason totals set
+    before anyone knew the matchup.
+  </p>
+</section>
+
+<section>
+  <h2>Two kinds of week</h2>
+  <p>
+    Playoff matchups span two NFL weeks and combine their points. Anything about
+    <em>scoring</em> on this site is grouped by NFL week; anything about
+    <em>wins, records or the bracket</em> is grouped by matchup. Mixing the two
+    would make a playoff game look like two ordinary ones.
+  </p>
+</section>
+
+<section>
+  <h2>Expected wins and the median</h2>
+  <p>
+    <strong>Expected wins</strong> (xW) rank your score against the whole league
+    that week rather than against one opponent, so a 0.9 means you would have
+    beaten nine of ten teams. Comparing xW to real wins is a decent measure of
+    schedule luck.
+  </p>
+  <p>
+    The <strong>median win</strong> is a second win each week for scoring above
+    the league median. ESPN added it in 2022, so it is shown for those seasons
+    only &mdash; and it is computed per week. During live games the median is
+    based on <em>projected</em> scores and can move until the last game ends.
+  </p>
+</section>
+
+<section>
+  <h2>What isn&rsquo;t here</h2>
+  <p>
+    Last place &mdash; &ldquo;The Griz&rdquo; &mdash; isn&rsquo;t listed.
+    The constitution defines it through the consolation ladder, and recovering
+    final placement from the stored bracket is guesswork, so it has been left
+    out rather than guessed at.
+  </p>
+</section>
+
+<section>
+  <h2>Built with</h2>
+  <p>
+    R for the data, <a href="https://observablehq.com/plot/">Observable Plot</a>
+    for the charts, and a static page served from a Raspberry Pi. No trackers,
+    no cookies, no CDN &mdash; fonts and libraries are served from this domain.
+  </p>
+</section>
+</div>

@@ -1,0 +1,58 @@
+# GAA — fantasy.k5cents.com
+#
+# The site is built here and rsynced to k5aux; nothing is rendered on the Pi.
+
+HOST     := k5aux
+SSH_PORT := 55
+REMOTE   := ~/services/gaa
+SSH      := ssh -p $(SSH_PORT)
+PORT     := 8899
+
+.PHONY: help history lineups snapshot render serve deploy site config logs status clean
+
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
+	  | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-9s\033[0m %s\n", $$1, $$2}'
+
+history: ## Re-bake static/archive/*.json from the k5 package (Mac only)
+	Rscript R/bake-history.R
+
+lineups: ## Re-bake static/archive/lineups.json from raw/espn/ (no network)
+	Rscript R/bake-lineups.R
+
+snapshot: ## Save raw ESPN payloads for past seasons (needs ESPN_S2 in the env)
+	@test -n "$$ESPN_S2" || { echo "set ESPN_S2 to the espn_s2 cookie value"; exit 1; }
+	Rscript R/snapshot-espn.R
+
+render: ## Build _site/
+	@Rscript R/build-site.R
+
+serve: render ## Build and serve locally
+	@echo "→ http://localhost:$(PORT)"
+	@python3 -m http.server $(PORT) --directory _site
+
+site: render ## Push _site/ to k5aux — instant, no container touched
+	@$(SSH) $(HOST) 'mkdir -p $(REMOTE)/site $(REMOTE)/data'
+	rsync -rt --delete --exclude 'data/' -e '$(SSH)' _site/ $(HOST):$(REMOTE)/site/
+	@echo "→ https://fantasy.k5cents.com"
+
+config: ## Push compose/Caddy config + updater and rebuild the stack
+	@$(SSH) $(HOST) 'mkdir -p $(REMOTE)/site $(REMOTE)/data'
+	rsync -rt -e '$(SSH)' deploy/ $(HOST):$(REMOTE)/
+	rsync -rt --exclude '__pycache__' -e '$(SSH)' updater/ $(HOST):$(REMOTE)/updater/
+	$(SSH) $(HOST) 'cd $(REMOTE) && docker compose up -d --build'
+
+deploy: config site ## Full deploy
+
+logs: ## Tail the containers on k5aux
+	$(SSH) $(HOST) 'cd $(REMOTE) && docker compose logs -f --tail 50'
+
+status: ## What did the updater last write?
+	@curl -fsS https://fantasy.k5cents.com/data/status.json | jq . \
+	  || echo "no status.json yet (expected until Phase 1)"
+
+refresh: ## Run one updater pass locally into ./data
+	OUT_DIR=./data ONCE=1 TZ=America/New_York Rscript updater/update.R
+
+clean: ## Remove the build output
+	rm -rf _site

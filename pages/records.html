@@ -1,0 +1,44 @@
+<!--meta
+title: Records — GAA
+desc: All-time standings, head-to-head records and extremes for the GAA fantasy football league.
+script: p-records.js
+-->
+<div class="page-head">
+  <div class="eyebrow">All-time</div>
+  <h1>The record book</h1>
+</div>
+
+<section>
+  <h2>All-time standings</h2>
+  <div class="card">
+    <div class="table-wrap"><table id="alltime"></table></div>
+  </div>
+</section>
+
+<section>
+  <h2>Head to head</h2>
+  <div class="card"><div class="chart scroll-x" id="h2h"></div></div>
+</section>
+
+<section>
+  <h2>Single games</h2>
+  <div class="card"><div id="games"></div></div>
+</section>
+<section>
+  <h2>Seasons</h2>
+  <div class="card"><div id="seasons"></div></div>
+</section>
+<section>
+  <h2>Streaks</h2>
+  <div class="card"><div id="streaks"></div></div>
+</section>
+<p class="rec-note">
+  The league has been 8 teams in some years and 10 in others. A smaller league
+  leaves better players on every roster, so raw scores run higher. The right-hand
+  column compares each record to the season it came from:
+  <strong>σ</strong> is standard deviations from that season&rsquo;s league
+  average, and <strong>PF+</strong> is points per game as a percentage of it, so
+  100 is average. Only regular-season games count, including the current
+  season through its last completed week; season records wait for a season to
+  finish.
+</p>

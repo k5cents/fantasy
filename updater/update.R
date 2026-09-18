@@ -1,0 +1,189 @@
+#!/usr/bin/env Rscript
+# PID 1 in the gaa-data container.
+#
+# Why a loop rather than cron or a systemd timer: the cadence is data-dependent
+# (poll fast only while games are actually running, stop once everything is
+# final, sleep overnight, back off when ESPN is unhappy). A per-minute timer
+# would pay R's startup 1,440 times a day to re-derive that same decision, and
+# would throw away the in-process caches between runs. `restart: unless-stopped`
+# already supplies the supervision a timer would have provided.
+#
+# Set ONCE=1 to run a single pass and exit -- used for local testing and for a
+# manual refresh over SSH.
+
+suppressPackageStartupMessages({
+  library(fflr)
+  library(jsonlite)
+})
+
+here <- function(f) file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE)[1])), f)
+source(here("writers.R"))
+Sys.setenv(TEAMS_JSON = here("teams.json"))
+source(here("join.R"))
+source(here("cadence.R"))
+source(here("lineups.R"))
+
+LEAGUE <- Sys.getenv("FFL_LEAGUE_ID", "252353")
+OUT    <- Sys.getenv("OUT_DIR", "/srv/data")
+ONCE   <- nzchar(Sys.getenv("ONCE"))
+
+options(fflr.leagueId = LEAGUE)
+dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
+
+state <- new.env(parent = emptyenv())
+state$fails <- 0L
+state$firstFail <- NULL
+state$season <- NULL
+state$week <- NULL
+state$lastCall <- 0
+
+# A hard floor between outbound requests, independent of the loop's own pacing.
+# fflr's httr::RETRY uses terminate_on = 400:417, which does NOT include 429 --
+# so a rate-limit response gets retried three times with no Retry-After
+# handling, which is precisely the wrong behaviour. The floor keeps us well
+# clear of provoking one. Three seconds is ample at ~100 requests a day; its
+# real job is capping a runaway loop, not pacing normal operation.
+MIN_INTERVAL <- as.numeric(Sys.getenv("MIN_INTERVAL", "3"))
+
+throttled <- function(fn) {
+  wait <- MIN_INTERVAL - (as.numeric(Sys.time()) - state$lastCall)
+  if (wait > 0) Sys.sleep(wait)
+  state$lastCall <- as.numeric(Sys.time())
+  fn()
+}
+
+#' ffl_info() is a live request, so never call it from the loop body.
+#' Every other response already carries seasonId and scoringPeriodId.
+season_info <- function() {
+  if (is.null(state$season) || due(state, "info", 6 * 3600)) {
+    info <- tryCatch(throttled(ffl_info), error = function(e) NULL)
+    if (!is.null(info)) {
+      state$season <- info$currentSeason
+      state$week   <- info$currentScoringPeriod
+      state$active <- isTRUE(info$active)
+    }
+  }
+  invisible(NULL)
+}
+
+#' Fetch the live scoreboard, stamped so the crosswalk can key on it.
+#'
+#' `live_scoring()` returns no seasonId column, and `gaa_join()` keys on
+#' (seasonId, teamId) -- given a frame without one it returns it UNCHANGED,
+#' silently, so the page would show ESPN's raw abbrevs (AGUS, ANUS, COMP)
+#' instead of owner initials. Stamp it on before the join ever sees it.
+live_fetch <- function() {
+  dat <- live_scoring(yetToPlay = TRUE, bonusWin = TRUE, seasonId = state$season)
+  if (!is.data.frame(dat) || nrow(dat) == 0L) return(dat)
+  dat$seasonId <- state$season
+
+  # Is the week actually over? ESPN's projection converges on the real score
+  # as each starter finishes, so once all ten have converged nothing is left
+  # on the field. `toPlay == 0` looks like the same test and is not -- it
+  # counts starters whose game has yet to KICK OFF, which is already zero by
+  # 4:30 on a Sunday with the afternoon games still running.
+  state$allFinal <- sum(dat$totalPointsLive) > 0 &&
+    all(abs(dat$totalProjectedPointsLive - dat$totalPointsLive) < 0.01)
+  dat
+}
+
+pass <- function() {
+  now <- Sys.time()
+
+  # A game still on the field at 00:30 outranks quiet hours.
+  if (is_quiet(now) && !is_gametime(now)) {
+    write_status(OUT, "sleep", state)
+    return("sleep")
+  }
+
+  season_info()
+  if (is.null(state$season)) {           # never reached ESPN at all
+    state$fails <- state$fails + 1L
+    if (is.null(state$firstFail)) state$firstFail <- now
+    write_status(OUT, "idle", state)
+    return("idle")
+  }
+
+  mode <- if (!isTRUE(state$active)) "offseason"
+          else if (is_gametime(now)) "live"
+          else "idle"
+
+  ok <- TRUE
+  # Every pass inside a game window, hourly outside one. The plan assumed
+  # live_scoring() was empty off-window; it is only empty before the draft --
+  # the rest of the week it still carries each roster's projection and who has
+  # yet to play, which is what makes this page worth loading on a Wednesday.
+  # Runs first because it sets state$allFinal, which decides the completed
+  # week the odds and lineup files are filed under; after a restart it would
+  # otherwise be unset for that pass.
+  if (mode == "live" || (mode != "offseason" && (ONCE || due(state, "live", 3600)))) {
+    ok <- refresh(OUT, "live.json", live_fetch) && ok
+  }
+
+  # seasonId is passed explicitly everywhere: ffl_api()'s default is a
+  # hard-coded 2026 that will be silently wrong on 2027-09-01.
+  if (mode != "offseason" && (ONCE || due(state, "hourly", 3600))) {
+    ok <- refresh(OUT, "scores.json",
+                  \() throttled(\() tidy_scores(useMatchup = FALSE, seasonId = state$season))) && ok
+    ok <- refresh(OUT, "standings.json",
+                  \() throttled(\() league_standings(seasonId = state$season))) && ok
+    sim_ok <- refresh(OUT, "sim.json",
+                      \() throttled(\() league_simulation(seasonId = state$season)))
+    # history only ever grows from a fresh sim -- never re-record a stale file
+    if (sim_ok) tryCatch(record_odds(OUT, complete_week(state)), error = function(e)
+      message(ts(), "  odds.json  FAILED: ", conditionMessage(e)))
+    ok <- sim_ok && ok
+  }
+
+  # Lineup grades for completed weeks. Settled weeks are cached in the file, so
+  # this is one or two box-score requests a day, and a new week is picked up
+  # the pass after it completes.
+  wk <- complete_week(state)
+  if (mode != "offseason" && !is.null(wk) && wk >= 1L &&
+      (ONCE || !identical(state$lineupsThrough, wk) || due(state, "lineups", 24 * 3600))) {
+    have <- tryCatch(jsonlite::fromJSON(file.path(OUT, "lineups.json")), error = function(e) NULL)
+    if (refresh(OUT, "lineups.json", \() {
+      d <- season_lineups(state$season, LEAGUE, wk, have,
+                          get = function(...) throttled(\() espn_get(...)))
+      # owner abbrevs for both sides, through the same crosswalk as every file
+      d <- gaa_join(d)
+      d$opponent <- d$abbrev[match(paste(d$scoringPeriodId, d$opponentId),
+                                   paste(d$scoringPeriodId, d$teamId))]
+      d
+    }, join = FALSE)) state$lineupsThrough <- wk
+  }
+
+  if (mode != "offseason" && (ONCE || due(state, "weekly", 24 * 3600))) {
+    refresh(OUT, "schedule.json",
+            \() throttled(\() tidy_schedule(seasonId = state$season)))
+  }
+
+  # Once every starter is done the 60-second cadence buys nothing. Recomputed
+  # from scratch each pass, so a correction or a stat review puts us back.
+  if (mode == "live" && isTRUE(state$allFinal)) mode <- "idle"
+
+  if (ok) {
+    state$fails <- 0L
+    state$firstFail <- NULL
+  } else {
+    state$fails <- state$fails + 1L
+    if (is.null(state$firstFail)) state$firstFail <- now
+  }
+  write_status(OUT, mode, state)
+  mode
+}
+
+message(ts(), "  gaa-data starting: league ", LEAGUE, " -> ", OUT,
+        if (ONCE) "  (single pass)" else "")
+
+if (ONCE) {
+  pass()
+  message(ts(), "  done")
+} else {
+  repeat {
+    mode <- tryCatch(pass(), error = function(e) {
+      message(ts(), "  pass failed: ", conditionMessage(e)); "idle"
+    })
+    Sys.sleep(next_delay(mode, state$fails))
+  }
+}
