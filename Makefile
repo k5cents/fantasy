@@ -45,8 +45,11 @@ config: ## Push compose/Caddy config + updater and rebuild the stack
 	rsync -rt --exclude '__pycache__' -e '$(SSH)' updater/ $(HOST):$(REMOTE)/updater/
 	$(SSH) $(HOST) 'cd $(REMOTE) && docker compose up -d --build'
 	@# gaa-web has no build key and the Caddyfile is bind-mounted, so `up -d`
-	@# alone never notices a Caddyfile edit -- Caddy has to be told to reload it.
-	$(SSH) $(HOST) 'docker exec gaa-web caddy reload --config /etc/caddy/Caddyfile'
+	@# alone never notices a Caddyfile edit. `caddy reload` should do this
+	@# gracefully but silently kept serving the old config in practice
+	@# (2026-09-20) -- a plain restart is a few hundred ms of downtime on a
+	@# personal site, and it actually works.
+	$(SSH) $(HOST) 'cd $(REMOTE) && docker compose restart gaa-web'
 
 deploy: config site ## Full deploy
 
