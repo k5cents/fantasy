@@ -25,11 +25,15 @@
 		file_server
 	}
 
-	# Baked archive: immutable in practice, but re-baked at season end, so give
-	# it a day rather than a year.
+	# Baked archive: usually only re-baked at season end, but a re-bake mid-season
+	# (a grading fix) has to reach every browser immediately, not whenever each
+	# visitor's day-old cache happens to expire -- these paths have no version
+	# query string to bust it the way assets/*.js?v= does. no-cache still lets
+	# the browser keep a copy; it just has to revalidate (a cheap 304 off the
+	# ETag Caddy already sends) before trusting it.
 	handle_path /archive/* {
 		root * /srv/site/archive
-		header Cache-Control "public, max-age=86400"
+		header Cache-Control "no-cache, must-revalidate"
 		file_server
 	}
 
