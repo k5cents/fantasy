@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Bake points-by-position for past seasons from the raw ESPN snapshot.
+# Bake average points per starter by position for past seasons from the raw
+# ESPN snapshot.
 #
 # Reads raw/espn/<season>/week-*.json.gz (see R/snapshot-espn.R), grades every
 # team-week's starters by position with updater/positions.R -- the same code

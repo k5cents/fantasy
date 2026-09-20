@@ -1,16 +1,24 @@
-# Points by position among starters, from one scoring period's ESPN box-score
-# payload. Shares the box-score parsing with lineups.R (entry_points(), BENCH)
-# -- source that file first.
+# Average points per starter by position, from one scoring period's ESPN
+# box-score payload. Shares the box-score parsing with lineups.R
+# (entry_points(), BENCH) -- source that file first.
 #
 # Position is the player's defaultPositionId, not the slot he started in: a RB
 # started at FLEX or OP still counts as a RB, which is the only way to answer
 # "who has the best RB" in a league with flex and superflex (OP) slots.
+#
+# Averaged, not summed: FLEX and OP mean the number of players started at a
+# position varies week to week and team to team (three WRs one week, two the
+# next), so a sum rewards how many of a position you happened to start over
+# how well they played -- a team running 3 WR/2 RB would always show a bigger
+# "WR" number than a 2 WR/3 RB team even if every individual receiver scored
+# identically. The average per started player is the number that still means
+# the same thing regardless of how the flex slots were used.
 
 POSITIONS <- c(`1` = "QB", `2` = "RB", `3` = "WR", `4` = "TE", `5` = "K", `16` = "DST")
 
-#' One team's entries -> named list of points scored by position, one column
-#' per position, NA where nothing was started there that week (rare -- a bye
-#' with no legal starter for a required slot).
+#' One team's entries -> named list of average points per started player by
+#' position, one column per position, NA where nothing was started there that
+#' week (rare -- a bye with no legal starter for a required slot).
 grade_team_positions <- function(entries, sp) {
   if (!length(entries)) return(NULL)
   slot <- vapply(entries, function(e) as.integer(e$lineupSlotId), integer(1))
@@ -20,7 +28,7 @@ grade_team_positions <- function(entries, sp) {
 
   out <- lapply(names(POSITIONS), function(id) {
     m <- started & pos == as.integer(id)
-    if (!any(m)) NA_real_ else sum(pts[m])
+    if (!any(m)) NA_real_ else mean(pts[m])
   })
   names(out) <- unname(POSITIONS)
   out
