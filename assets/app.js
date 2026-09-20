@@ -513,3 +513,15 @@ export function markNav() {
   });
 }
 markNav();
+
+/** Keep `--masthead-h` in sync with the masthead's real height, so a sticky
+ *  element pinned below it (`top: var(--masthead-h)`) never ends up under it.
+ *  Not a constant: under 820px the nav wraps to its own row. */
+function trackMastheadHeight() {
+  const el = document.querySelector(".masthead");
+  if (!el) return;
+  const set = () => document.documentElement.style.setProperty("--masthead-h", `${el.offsetHeight}px`);
+  new ResizeObserver(set).observe(el);
+  set();
+}
+trackMastheadHeight();

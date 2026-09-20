@@ -1,5 +1,5 @@
-import { Plot, ownerTag, loadPositions, positionSummary, POSITIONS, posLabel,
-         responsive, base, fmt, fail, sortableTable, segmented, viridis, textOn } from "./app.js";
+import { Plot, ownerColor, loadPositions, positionSummary, POSITIONS, posLabel,
+         responsive, base, fmt, fail, segmented, viridis, textOn } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -16,8 +16,6 @@ document.getElementById("season-title").textContent =
 
 let pos = "QB";
 
-/* ── this season ────────────────────────────────────────────────────────── */
-
 const thisSeason = () => {
   const rs = rows.filter((d) => d.seasonId === lastSeason);
   return [...d3.group(rs, (d) => d.abbrev)]
@@ -25,33 +23,49 @@ const thisSeason = () => {
     .filter((d) => d.games > 0);
 };
 
-const seasonTable = sortableTable("#season", {
-  sort: "avg",
-  rows: thisSeason(),
-  columns: [
-    { key: "abbrev", label: "Manager", asc: true, cell: (d) => ownerTag(d.abbrev) },
-    { key: "games", label: "GP", num: true, cell: (d) => d.games },
-    { key: "avg", label: "Avg", num: true, cell: (d) => `<strong>${fmt.pts(d.avg)}</strong>` },
-  ],
-});
-
-/* ── all-time ───────────────────────────────────────────────────────────── */
-
 const allTime = () => [...d3.group(rows, (d) => d.abbrev)]
   .map(([abbrev, rs]) => ({ abbrev, ...positionSummary(rs, pos) }))
   .filter((d) => d.games > 0);
 
-const alltimeTable = sortableTable("#alltime", {
-  sort: "avg",
-  rows: allTime(),
-  columns: [
-    { key: "abbrev", label: "Manager", asc: true, cell: (d) => ownerTag(d.abbrev) },
-    { key: "seasons", label: "Sea", num: true, cell: (d) => d.seasons },
-    { key: "games", label: "GP", num: true, cell: (d) => d.games },
-    { key: "avg", label: "Avg", num: true, help: "Points per game among started players at this position",
-      cell: (d) => `<strong>${fmt.pts(d.avg)}</strong>` },
-  ],
-});
+/* ── this season / all-time: ranked bars ───────────────────────────────────
+   One horizontal bar per manager, ranked by average points at the picked
+   position. Split into two text marks rather than a signed dx/textAnchor
+   channel -- D/ST can run negative, and Plot's text options aren't
+   per-datum for those two. */
+function barChart(data, width, t) {
+  const ranked = [...data].sort((a, b) => b.avg - a.avg);
+  const rowH = 32;
+  const gain = ranked.filter((d) => d.avg >= 0);
+  const loss = ranked.filter((d) => d.avg < 0);
+  // The most extreme bar's own label sits past its far end, but Plot's x
+  // scale maps the domain extent flush to the plot's own edge -- no margin
+  // is wide enough to fix that, since it isn't margin the label needs, it's
+  // domain room. Pad the domain itself so the longest bar never touches
+  // either edge.
+  const vals = ranked.map((d) => d.avg).concat(0);
+  const [lo, hi] = d3.extent(vals);
+  const pad = (hi - lo) * 0.14 || 1;
+  return Plot.plot({
+    ...base(),
+    width,
+    height: ranked.length * rowH + 16,
+    marginLeft: 54, marginRight: 46, marginTop: 4, marginBottom: 4,
+    x: { label: null, grid: true, domain: [lo - pad, hi + pad] },
+    y: { domain: ranked.map((d) => d.abbrev), label: null, tickSize: 0, padding: 0.3 },
+    marks: [
+      Plot.barX(ranked, { x: "avg", y: "abbrev", fill: (d) => ownerColor(d.abbrev), rx: 2,
+        stroke: t.border, strokeWidth: 1 }),
+      Plot.text(gain, { x: "avg", y: "abbrev", text: (d) => fmt.pts(d.avg),
+        textAnchor: "start", dx: 6, fill: t.muted, fontSize: 10 }),
+      Plot.text(loss, { x: "avg", y: "abbrev", text: (d) => fmt.pts(d.avg),
+        textAnchor: "end", dx: -6, fill: t.muted, fontSize: 10 }),
+      Plot.ruleX([0], { stroke: t.border }),
+    ],
+  });
+}
+
+const season = responsive("#season", (width, t) => barChart(thisSeason(), width, t));
+const alltime = responsive("#alltime", (width, t) => barChart(allTime(), width, t));
 
 /* ── season by season ───────────────────────────────────────────────────── */
 
@@ -100,7 +114,7 @@ const heat = responsive("#heat", (width, t) => {
 
 segmented("#pos-picker", POSITIONS.map((p) => ({ value: p, label: posLabel(p) })), (v) => {
   pos = v;
-  seasonTable.update(thisSeason());
-  alltimeTable.update(allTime());
+  season.redraw();
+  alltime.redraw();
   heat.redraw();
 }, pos);

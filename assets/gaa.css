@@ -343,6 +343,16 @@ th.sorted { color: var(--accent); }
 .sort-arrow { display: inline-block; width: .75em; text-align: left; }
 
 /* segmented control — switches which series a chart draws */
+/* A toolbar that stays put once its section scrolls under the masthead --
+   e.g. a picker whose choice should stay visible against everything below it.
+   --masthead-h is kept current by app.js (the masthead isn't a fixed height:
+   its nav wraps to its own row under 820px). */
+.sticky-bar {
+  position: sticky; top: var(--masthead-h, 58px); z-index: 40;
+  background: var(--bg);
+  padding: .6rem 0;
+}
+
 .seg {
   display: inline-flex; gap: 2px; padding: 3px;
   background: var(--raised); border: 1px solid var(--border);
