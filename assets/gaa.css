@@ -186,6 +186,22 @@ figure svg[class^="plot-"], .chart svg { color: var(--fg); --plot-background: tr
 .card { --plot-background: var(--surface); }
 .chart svg g[aria-label="tip"] { --plot-background: var(--surface); }
 
+/* ── position bars: chip + magnitude track ─────────────────────────────────
+   Plain HTML, not a chart library -- the owner chip carries identity (colour,
+   link), so the track's fill is free to spend colour on the value instead. */
+.pos-bars { display: flex; flex-direction: column; gap: .4rem; }
+.pos-row { display: flex; align-items: center; gap: .75rem; }
+.pos-row .owner { width: 4.75rem; flex-shrink: 0; }
+.pos-track { position: relative; flex: 1; height: 18px; background: var(--raised); border-radius: 4px; }
+.pos-fill { position: absolute; top: 0; height: 100%; }
+.pos-fill.up { border-radius: 0 4px 4px 0; }
+.pos-fill.down { border-radius: 4px 0 0 4px; }
+.pos-zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--border); }
+.pos-val {
+  width: 3rem; flex-shrink: 0; text-align: right;
+  font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted);
+}
+
 /* ── stat tiles ─────────────────────────────────────────────────────────── */
 
 .tiles { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }

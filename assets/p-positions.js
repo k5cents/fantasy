@@ -1,4 +1,4 @@
-import { Plot, ownerColor, loadPositions, positionSummary, POSITIONS, posLabel,
+import { Plot, ownerTag, loadPositions, positionSummary, POSITIONS, posLabel,
          responsive, base, fmt, fail, segmented, viridis, textOn } from "./app.js";
 
 const d3 = globalThis.d3;
@@ -28,44 +28,50 @@ const allTime = () => [...d3.group(rows, (d) => d.abbrev)]
   .filter((d) => d.games > 0);
 
 /* ── this season / all-time: ranked bars ───────────────────────────────────
-   One horizontal bar per manager, ranked by average points at the picked
-   position. Split into two text marks rather than a signed dx/textAnchor
-   channel -- D/ST can run negative, and Plot's text options aren't
-   per-datum for those two. */
-function barChart(data, width, t) {
+   Plain HTML/CSS, not Plot: identity (the manager) is a chip, colour-coded and
+   linked to their page exactly like every other page's owner chip. The bar
+   itself is a second, redundant encoding of the same "avg" the chip's row
+   already states in the value column -- since identity has its own channel,
+   the bar is free to spend colour on magnitude instead, house style for any
+   continuous value. Diverging-aware: D/ST some seasons runs negative, so the
+   fill can grow either side of a zero line rather than always from the left. */
+function renderBars(id, data) {
+  const el = document.getElementById(id);
   const ranked = [...data].sort((a, b) => b.avg - a.avg);
-  const rowH = 32;
-  const gain = ranked.filter((d) => d.avg >= 0);
-  const loss = ranked.filter((d) => d.avg < 0);
-  // The most extreme bar's own label sits past its far end, but Plot's x
-  // scale maps the domain extent flush to the plot's own edge -- no margin
-  // is wide enough to fix that, since it isn't margin the label needs, it's
-  // domain room. Pad the domain itself so the longest bar never touches
-  // either edge.
-  const vals = ranked.map((d) => d.avg).concat(0);
-  const [lo, hi] = d3.extent(vals);
-  const pad = (hi - lo) * 0.14 || 1;
-  return Plot.plot({
-    ...base(),
-    width,
-    height: ranked.length * rowH + 16,
-    marginLeft: 54, marginRight: 46, marginTop: 4, marginBottom: 4,
-    x: { label: null, grid: true, domain: [lo - pad, hi + pad] },
-    y: { domain: ranked.map((d) => d.abbrev), label: null, tickSize: 0, padding: 0.3 },
-    marks: [
-      Plot.barX(ranked, { x: "avg", y: "abbrev", fill: (d) => ownerColor(d.abbrev), rx: 2,
-        stroke: t.border, strokeWidth: 1 }),
-      Plot.text(gain, { x: "avg", y: "abbrev", text: (d) => fmt.pts(d.avg),
-        textAnchor: "start", dx: 6, fill: t.muted, fontSize: 10 }),
-      Plot.text(loss, { x: "avg", y: "abbrev", text: (d) => fmt.pts(d.avg),
-        textAnchor: "end", dx: -6, fill: t.muted, fontSize: 10 }),
-      Plot.ruleX([0], { stroke: t.border }),
-    ],
-  });
+  if (!ranked.length) {
+    el.innerHTML = '<p class="loading" style="margin:0">Nobody has started here yet.</p>';
+    return;
+  }
+
+  const span = d3.extent(ranked.map((d) => d.avg).concat(0));
+  const [lo, hi] = span;
+  const width = hi - lo || 1;
+  const zeroPct = ((0 - lo) / width) * 100;
+  const color = viridis(d3.extent(ranked, (d) => d.avg));
+
+  el.innerHTML = `<div class="pos-bars">${ranked.map((d) => {
+    const pct = (Math.abs(d.avg) / width) * 100;
+    const up = d.avg >= 0;
+    const left = up ? zeroPct : zeroPct - pct;
+    const title = `${d.abbrev} · ${posLabel(pos)} avg ${fmt.pts(d.avg)} · ${d.games} game${d.games === 1 ? "" : "s"}`;
+    return `
+      <div class="pos-row" title="${title}">
+        ${ownerTag(d.abbrev)}
+        <div class="pos-track">
+          ${zeroPct > 0.5 && zeroPct < 99.5 ? `<div class="pos-zero" style="left:${zeroPct}%"></div>` : ""}
+          <div class="pos-fill ${up ? "up" : "down"}"
+               style="left:${left}%; width:${pct}%; background:${color(d.avg)}"></div>
+        </div>
+        <div class="pos-val">${fmt.pts(d.avg)}</div>
+      </div>`;
+  }).join("")}</div>`;
 }
 
-const season = responsive("#season", (width, t) => barChart(thisSeason(), width, t));
-const alltime = responsive("#alltime", (width, t) => barChart(allTime(), width, t));
+const draw = () => {
+  renderBars("season", thisSeason());
+  renderBars("alltime", allTime());
+};
+draw();
 
 /* ── season by season ───────────────────────────────────────────────────── */
 
@@ -114,7 +120,6 @@ const heat = responsive("#heat", (width, t) => {
 
 segmented("#pos-picker", POSITIONS.map((p) => ({ value: p, label: posLabel(p) })), (v) => {
   pos = v;
-  season.redraw();
-  alltime.redraw();
+  draw();
   heat.redraw();
 }, pos);
