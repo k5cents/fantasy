@@ -22,6 +22,7 @@ Sys.setenv(TEAMS_JSON = here("teams.json"))
 source(here("join.R"))
 source(here("cadence.R"))
 source(here("lineups.R"))
+source(here("positions.R"))
 
 LEAGUE <- Sys.getenv("FFL_LEAGUE_ID", "252353")
 OUT    <- Sys.getenv("OUT_DIR", "/srv/data")
@@ -108,6 +109,20 @@ pass <- function() {
           else if (is_gametime(now)) "live"
           else "idle"
 
+  # Lineup grades and position points are two gradings of the same box-score
+  # payload (mSettings once, then one mBoxscore per completed week). This pass
+  # sees both requested with identical arguments, so memoize per pass: the
+  # second grading reuses the first's response instead of asking ESPN twice.
+  box_cache <- new.env(parent = emptyenv())
+  cached_get <- function(season, league, query, filter = NULL) {
+    key <- paste(season, league, if (is.null(query$scoringPeriodId)) "settings"
+                                  else paste("box", query$scoringPeriodId))
+    if (exists(key, envir = box_cache, inherits = FALSE)) return(get(key, envir = box_cache))
+    v <- throttled(\() espn_get(season, league, query, filter))
+    assign(key, v, envir = box_cache)
+    v
+  }
+
   ok <- TRUE
   # Every pass inside a game window, hourly outside one. The plan assumed
   # live_scoring() was empty off-window; it is only empty before the draft --
@@ -143,14 +158,23 @@ pass <- function() {
       (ONCE || !identical(state$lineupsThrough, wk) || due(state, "lineups", 24 * 3600))) {
     have <- tryCatch(jsonlite::fromJSON(file.path(OUT, "lineups.json")), error = function(e) NULL)
     if (refresh(OUT, "lineups.json", \() {
-      d <- season_lineups(state$season, LEAGUE, wk, have,
-                          get = function(...) throttled(\() espn_get(...)))
+      d <- season_lineups(state$season, LEAGUE, wk, have, get = cached_get)
       # owner abbrevs for both sides, through the same crosswalk as every file
       d <- gaa_join(d)
       d$opponent <- d$abbrev[match(paste(d$scoringPeriodId, d$opponentId),
                                    paste(d$scoringPeriodId, d$teamId))]
       d
     }, join = FALSE)) state$lineupsThrough <- wk
+  }
+
+  # Points by position for the same completed weeks -- same box-score payload
+  # as the lineup grades, graded a second way, so it rides the same cadence.
+  if (mode != "offseason" && !is.null(wk) && wk >= 1L &&
+      (ONCE || !identical(state$positionsThrough, wk) || due(state, "positions", 24 * 3600))) {
+    have <- tryCatch(jsonlite::fromJSON(file.path(OUT, "positions.json")), error = function(e) NULL)
+    if (refresh(OUT, "positions.json", \() {
+      gaa_join(season_positions(state$season, LEAGUE, wk, have, get = cached_get))
+    }, join = FALSE)) state$positionsThrough <- wk
   }
 
   if (mode != "offseason" && (ONCE || due(state, "weekly", 24 * 3600))) {

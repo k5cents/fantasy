@@ -471,6 +471,39 @@ export function coachingSummary(rows) {
   };
 }
 
+/* ── positions: scoring by position, among starters ─────────────────────────
+   One row per team per regular-season week, 2018 onward: points scored that
+   week by started players at each position -- a RB started at FLEX or the
+   superflex (OP) slot still counts as a RB, so this answers "who has the best
+   RB" rather than "who scores the most from the RB slot". Archive from
+   R/bake-positions.R, current season from the updater, merged the same way as
+   loadLineups(). A position is `null` for a team-week only when nothing was
+   legally started there, which is rare. */
+export const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DST"];
+export const posLabel = (p) => (p === "DST" ? "D/ST" : p);
+
+export async function loadPositions() {
+  const archive = await loadJSON("/archive/positions.json");
+  let live = [];
+  try {
+    const cur = await loadJSON("/data/positions.json", { fresh: true });
+    const baked = new Set(archive.map((d) => d.seasonId));
+    live = cur.filter((d) => !baked.has(d.seasonId)).map((d) => ({ ...d, live: true }));
+  } catch { /* the archive stands on its own */ }
+  return archive.concat(live);
+}
+
+/** Games started and average points at `pos`, for any set of position rows
+ *  (a manager, a season, a manager-season). */
+export function positionSummary(rows, pos) {
+  const played = rows.filter((d) => d[pos] != null);
+  return {
+    games: played.length,
+    seasons: new Set(rows.map((d) => d.seasonId)).size,
+    avg: played.length ? d3.mean(played, (d) => d[pos]) : null,
+  };
+}
+
 /** Mark the current page in the nav without hand-editing each file. */
 export function markNav() {
   const here = location.pathname.replace(/index\.html$/, "").replace(/\/$/, "") || "/";

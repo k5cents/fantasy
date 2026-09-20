@@ -179,8 +179,12 @@ figure svg[class^="plot-"], .chart svg { color: var(--fg); --plot-background: tr
 .chart svg g[aria-label$="tick label"],
 .chart svg g[aria-label="text"] { font-family: var(--mono); }
 
-/* Plot's tip uses --plot-background for its fill; keep it on the card colour */
+/* Plot's tip uses --plot-background for its fill. The chart itself wants that
+   transparent, to blend into the card -- but the tip is drawn over live chart
+   content and needs an opaque backing to stay legible, so re-declare it just
+   for the tip's own group. */
 .card { --plot-background: var(--surface); }
+.chart svg g[aria-label="tip"] { --plot-background: var(--surface); }
 
 /* ── stat tiles ─────────────────────────────────────────────────────────── */
 

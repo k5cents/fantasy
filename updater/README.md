@@ -16,6 +16,7 @@ between runs.
 | `odds.json` | `sim.json`, appended whenever ESPN's odds change | with `sim.json` |
 | `schedule.json` | `tidy_schedule()` | daily |
 | `lineups.json` | box scores via `lineups.R`: actual, optimal and autopilot per team-week | as each week completes, then daily |
+| `positions.json` | the same box scores via `positions.R`: points by position among starters, per team-week | as each week completes, then daily |
 
 ## Environment
 

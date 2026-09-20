@@ -8,7 +8,7 @@ REMOTE   := ~/services/gaa
 SSH      := ssh -p $(SSH_PORT)
 PORT     := 8899
 
-.PHONY: help history lineups snapshot render serve deploy site config logs status clean
+.PHONY: help history lineups positions snapshot render serve deploy site config logs status clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -19,6 +19,9 @@ history: ## Re-bake static/archive/*.json from the k5 package (Mac only)
 
 lineups: ## Re-bake static/archive/lineups.json from raw/espn/ (no network)
 	Rscript R/bake-lineups.R
+
+positions: ## Re-bake static/archive/positions.json from raw/espn/ (no network)
+	Rscript R/bake-positions.R
 
 snapshot: ## Save raw ESPN payloads for past seasons (needs ESPN_S2 in the env)
 	@test -n "$$ESPN_S2" || { echo "set ESPN_S2 to the espn_s2 cookie value"; exit 1; }
