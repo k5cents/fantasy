@@ -1,4 +1,4 @@
-import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt, sortableTable, viridis, throughWeek, playedScores } from "./app.js";
+import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt, sortableTable, viridis, throughWeek, playedScores, seasonRecords } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -20,37 +20,6 @@ async function load() {
     loadJSON("/data/schedule.json").catch(() => null),
   ]);
   return { status, standings, sim, scores, odds, schedule };
-}
-
-/* ESPN's `wins` already includes the median game -- a team can be 2-0 after a
-   single week. Expected wins only ever reaches 1 per week, so comparing the two
-   directly would be meaningless. Derive the head-to-head and median components
-   separately from the week-level scores. */
-function derive(scores) {
-  if (!scores?.length) return new Map();
-
-  const byWeek = d3.group(scores, (d) => d.scoringPeriodId);
-  const acc = new Map();
-  const bump = (abbrev, k, v = 1) => {
-    const r = acc.get(abbrev) ?? { abbrev, h2h: 0, med: 0, xw: 0, weeks: 0, pts: [] };
-    r[k] += v;
-    acc.set(abbrev, r);
-  };
-
-  for (const [, week] of byWeek) {
-    const median = d3.median(week, (d) => d.points);
-    const byMatchup = d3.group(week, (d) => d.matchupId);
-    for (const row of week) {
-      const pair = byMatchup.get(row.matchupId) ?? [];
-      const opp = pair.find((p) => p.teamId !== row.teamId);
-      bump(row.abbrev, "h2h", opp && row.points > opp.points ? 1 : 0);
-      bump(row.abbrev, "med", row.points > median ? 1 : 0);
-      bump(row.abbrev, "xw", row.expectedWins);
-      bump(row.abbrev, "weeks", 1);
-      acc.get(row.abbrev).pts.push(row.points);
-    }
-  }
-  return acc;
 }
 
 function render({ status, standings, sim, scores, odds: oddsHistory, schedule }) {
@@ -77,8 +46,11 @@ function render({ status, standings, sim, scores, odds: oddsHistory, schedule })
     document.getElementById("eyebrow").textContent = throughWeek(status, scores);
   }
 
-  // cumulative columns: complete weeks only, never the one still on the field
-  const extra = derive(playedScores(scores, status));
+  /* Cumulative columns: complete weeks only, never the one still on the field.
+     ESPN's `wins` folds the median game in, so a team can be 2-0 after one
+     week; expected wins only ever reaches 1 per week. The components have to
+     be counted separately for the two to be comparable at all. */
+  const extra = seasonRecords(playedScores(scores, status));
   const odds = new Map((sim ?? []).map((d) => [d.abbrev, d]));
 
   const rows = standings.map((s) => {

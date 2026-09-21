@@ -318,6 +318,50 @@ export const playedScores = (scores, status) => {
   return (scores ?? []).filter((d) => d.scoringPeriodId <= through);
 };
 
+/* ── season record, by component ─────────────────────────────────────────
+   One accumulator per manager over whatever weeks are handed in -- so pass
+   playedScores(), or a half-finished week counts as a result.
+
+   ESPN's own `wins` folds the median game in, which is why a team can be 2-0
+   after a single week, and why anything compared against it has to be counted
+   the same way. Both halves are kept separately (`h2h`, `med`) as well as
+   totalled (`w`, `l`, `t`), because the pages want both: Standings shows the
+   components side by side, Live adds this week's two games onto the total.
+
+   The line is the week's median over every score in it, and a win is strictly
+   above it, matching how the league's bonus game is settled. With an even
+   number of teams the line falls between the 5th and 6th scores, so nobody
+   can sit exactly on it; with an odd number the middle team takes the loss. */
+export function seasonRecords(scores) {
+  const acc = new Map();
+  if (!scores?.length) return acc;
+
+  for (const week of d3.group(scores, (d) => d.scoringPeriodId).values()) {
+    const line = d3.median(week, (d) => d.points);
+    const byMatchup = d3.group(week, (d) => d.matchupId);
+
+    for (const row of week) {
+      const r = acc.get(row.abbrev) ??
+        { abbrev: row.abbrev, h2h: 0, med: 0, xw: 0, weeks: 0, w: 0, l: 0, t: 0, pf: 0, pts: [] };
+
+      const opp = byMatchup.get(row.matchupId)?.find((p) => p.teamId !== row.teamId);
+      if (opp) {                          // a lone row is a bye, not a game
+        if (row.points > opp.points) { r.h2h++; r.w++; }
+        else if (row.points < opp.points) r.l++;
+        else r.t++;
+      }
+      if (row.points > line) { r.med++; r.w++; } else r.l++;
+
+      r.xw += row.expectedWins ?? 0;
+      r.weeks++;
+      r.pf += row.points;
+      r.pts.push(row.points);
+      acc.set(row.abbrev, r);
+    }
+  }
+  return acc;
+}
+
 /* ── season baselines ────────────────────────────────────────────────────
    The league has run with 8 teams and with 10. Fewer teams leaves deeper
    rosters, so raw scoring drifts with league size -- and with scoring rules
