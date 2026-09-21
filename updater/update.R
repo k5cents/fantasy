@@ -67,6 +67,41 @@ season_info <- function() {
   invisible(NULL)
 }
 
+#' ESPN's own win probability for each side of this week's games.
+#'
+#' The number FantasyCast puts on the scoreboard, 0-1. It rides on
+#' `mMatchupScore` and nowhere else: `mScoreboard`, which is what
+#' `live_scoring()` asks for, does not carry it at any size. So it costs one
+#' extra request per live pass -- 272 KB, against the 1.9 MB `mScoreboard` and
+#' `mRoster` already cost, and only while a game window is open.
+#'
+#' `schedule` spans the whole season, so it is filtered to the period in play
+#' the same way `live_scoring()` filters: by the rows that actually carry live
+#' totals. Keyed on (matchupId, teamId), both of which mean the same thing in
+#' either view -- matchupId is the schedule entry's own `id`.
+#'
+#' Returns NULL rather than raising if ESPN leaves the field out: a live page
+#' without it falls back to simulating the matchup, and losing a column is not
+#' worth losing the scoreboard over.
+win_probs <- function() {
+  tryCatch({
+    dat <- throttled(\() ffl_api(view = "mMatchupScore", seasonId = state$season))
+    s <- dat$schedule
+    # absent rather than empty if ESPN ever drops it, so NULL has to be handled
+    # before data.frame() silently shortens the frame by a column
+    side <- function(x) data.frame(
+      matchupId = s$id, teamId = x$teamId, live = x$totalProjectedPointsLive,
+      winProb = if (is.null(x$winProbability)) NA_real_ else x$winProbability
+    )
+    p <- rbind(side(s$home), side(s$away))
+    p <- p[!is.na(p$live), c("matchupId", "teamId", "winProb")]
+    if (nrow(p) == 0L || all(is.na(p$winProb))) NULL else p
+  }, error = function(e) {
+    message(ts(), "  live.json  no winProbability: ", conditionMessage(e))
+    NULL
+  })
+}
+
 #' Fetch the live scoreboard, stamped so the crosswalk can key on it.
 #'
 #' `live_scoring()` returns no seasonId column, and `gaa_join()` keys on
@@ -77,6 +112,14 @@ live_fetch <- function() {
   dat <- live_scoring(yetToPlay = TRUE, bonusWin = TRUE, seasonId = state$season)
   if (!is.data.frame(dat) || nrow(dat) == 0L) return(dat)
   dat$seasonId <- state$season
+
+  # match(), not merge(): this has to be a left join that cannot reorder or
+  # drop rows -- a team missing from the probability call keeps its place on
+  # the scoreboard with an NA rather than falling off it
+  wp <- win_probs()
+  dat$winProb <- if (is.null(wp)) NA_real_ else
+    wp$winProb[match(paste(dat$matchupId, dat$teamId),
+                     paste(wp$matchupId, wp$teamId))]
 
   # Is the week actually over? ESPN's projection converges on the real score
   # as each starter finishes, so once all ten have converged nothing is left

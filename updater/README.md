@@ -10,6 +10,7 @@ between runs.
 | File | Source | Cadence |
 |---|---|---|
 | `status.json` | derived | every pass |
+| `live.json` | `live_scoring(yetToPlay, bonusWin)`, plus `winProbability` from a second `mMatchupScore` call | every pass in a game window, hourly otherwise |
 | `scores.json` | `tidy_scores(useMatchup = FALSE)` | hourly |
 | `standings.json` | `league_standings()` | hourly |
 | `sim.json` | `league_simulation()` | hourly |
@@ -42,6 +43,12 @@ between runs.
   restarted; back it up before touching `data/` on the Pi.
 - **Writes are atomic** (temp file plus rename). Without that the web container
   eventually serves a half-written file to a polling browser.
+- **ESPN's win probability costs a second request.** The number FantasyCast
+  shows rides on `mMatchupScore` alone; `mScoreboard`, which `live_scoring()`
+  asks for, does not carry it at any size. So `live.json` is two calls, not
+  one — the extra 272 KB only while a game window is open. If ESPN drops the
+  field the column falls back to a simulation in the page and the scoreboard
+  is written regardless.
 - **`ffl_info()` is never called from the loop body** — it is a live request.
   It's cached for six hours; every other response already carries `seasonId`
   and `scoringPeriodId`.
