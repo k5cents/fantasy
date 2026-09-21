@@ -1,0 +1,184 @@
+# GAA
+
+The static site for a fantasy football league (ESPN league 252353, 2015–), at
+**fantasy.k5cents.com**. Built on the Mac, rsynced to a Pi (`k5aux`). Charts
+are Observable Plot drawn client-side from JSON; nothing renders on the Pi, and
+the site never needs rebuilding to show new numbers — a small R container
+rewrites `/data/` on a schedule and pages fetch it at view time.
+
+`README.md` has the deployment diagram and the ESPN-snapshot history.
+
+## Layout
+
+```
+pages/*.html       page bodies, with a leading <!--meta --> block
+templates/         the shared page shell
+assets/gaa.css     the whole design system
+assets/app.js      shared runtime, imported by every page script
+assets/p-*.js      one module per page
+static/            copied verbatim to the site root: fonts/, lib/, archive/
+data/              current-season JSON (gitignored; the Pi's copy is live)
+updater/           the R container that writes /data/
+R/build-site.R     pages + shell -> _site/   (base R, no toolchain)
+R/bake-*.R         k5 package / raw snapshots -> static/archive/*.json
+raw/espn/          verbatim ESPN payloads, the player-level backup
+deploy/            compose.yml, Caddyfile, DNS notes
+```
+
+## Commands
+
+```
+make render     # build _site/
+make serve      # render, then serve _site/ at :8899
+make site       # render and rsync _site/ to k5aux
+make config     # push updater + compose/Caddy config, rebuild the stack
+make deploy     # config + site
+make history    # re-bake static/archive/*.json (Mac only, needs the k5 package)
+```
+
+Preview with the `gaa` config in `.claude/launch.json` (serves `_site/` on
+8899) rather than a dev server from Bash.
+
+## Data
+
+Two tiers. **`/archive/`** is baked and immutable: seasons 2015–2025.
+**`/data/`** is the season in progress, rewritten by the updater. `app.js`'s
+`loadHistory()`, `loadLineups()` and `loadPositions()` concatenate the two, so
+all-time pages are current the Monday a week ends rather than the next summer.
+
+| `/data/` | one row per | key fields |
+|---|---|---|
+| `status.json` | (object) | `status`, `mode`, `season`, `week`, `complete`, `updated` |
+| `live.json` | team, this week | `totalPointsLive`, `totalProjectedPointsLive`, `toPlay`, `bonusWin`, `winProb` |
+| `scores.json` | team-week | `points`, `expectedWins`, `matchupId` |
+| `standings.json` | team | `wins`, `losses`, `pointsFor`, `playoffSeed`, `streakType` |
+| `sim.json` | team | `playoffPct`, `simulatedWins`, `currentProjectedRank` |
+| `odds.json` | team-snapshot | `taken`, `week`, `playoffPct` — appended over time |
+| `schedule.json` | team-week | `matchupPeriodId`, `opponent`, `isHome` |
+| `lineups.json` | team-week | `actual`, `optimal`, `autopilot`, `benchBest` |
+| `positions.json` | team-week | `QB`, `RB`, `WR`, `TE`, `K`, `DST` |
+
+| `/archive/` | rows | notes |
+|---|---|---|
+| `history.json` | matchup | the main all-time table; `isRegular`, `medianWin`, `totalPoints` |
+| `weekly.json` | team-week | scoring periods, including playoff weeks |
+| `seasons.json` | team-season | `wins`, `medianWins`, `expectedWins`, `pointsFor` |
+| `champions.json`, `teams.json` | season | titles; the teamId ↔ abbrev crosswalk |
+
+Managers are identified everywhere by a four-letter `abbrev` (KIER, BILL…), not
+by ESPN's own team names, which change.
+
+## Anatomy of a page
+
+A page is a body fragment in `pages/` with a meta block, plus a module in
+`assets/`:
+
+```html
+<!--meta
+title: Live — GAA
+desc: ...
+script: p-live.js
+-->
+```
+
+`each: owner` or `each: pair` builds one copy per manager (`/manager/KIER/`) or
+per pair (`/rivalry/BILL-KIER/`); `index:` sets where the bare path redirects.
+
+`assets/app.js` is the shared runtime — check it before writing anything new:
+
+- data — `loadJSON`, `loadHistory`, `loadLineups`, `loadPositions`
+- season shape — `seasonRecords`, `playedScores`, `weeksThrough`, `throughWeek`,
+  `seasonBaselines`, `coachingSummary`, `positionSummary`
+- rendering — `responsive`, `sortableTable`, `segmented`, `base`, `fail`
+- identity and format — `OWNERS`, `ownerColor`, `ownerTag`, `rivalryHref`,
+  `viridis`, `textOn`, `fmt`
+
+CSS worth knowing: `.card`, `.chart`, `.tiles`/`.tile`, `.table-wrap`, `.num`,
+`.owner`, `.badge`, `.error`, `.loading`, `.seg`, `.eyebrow`, `.page-head`.
+Colours come from custom properties (`--fg`, `--muted`, `--dim`, `--border`,
+`--surface`, `--accent`, `--pos`, `--neg`) and every one has a light-mode value.
+
+## League rules the code encodes
+
+**A week is worth two wins: the matchup and the median.** A team can be 2-0
+after one week, and ESPN's `wins` already folds the median game in — any new
+number has to count the same way or it silently contradicts the standings.
+
+`seasonRecords()` derives it in one place, keeping `h2h` and `med` separately
+as well as totalled. Use it rather than writing a second copy.
+
+A median win is *strictly above* the week's median over every score in it. With
+an even league the line sits between the two middle scores so nobody is on it;
+with an odd one the middle team takes the loss — `Math.floor(n / 2)` clears it.
+The league has run with 8 teams and with 10, so don't hardcode 5.
+
+Normalised stats (`z`, PF+, Coach+) always compare a score to its own season,
+because league size and scoring rules drift.
+
+## The week in play is not a result
+
+Cumulative numbers come from `playedScores(scores, status)`, never the raw
+payload — a half-finished Sunday otherwise counts as a week and the page
+contradicts itself. `status.week` is the week *in play*; `status.complete` is
+the last one *settled*; `weeksThrough()` takes the lower against the data.
+
+**Live is the only page that wants the in-progress week**, via `live.json`.
+
+## ESPN notes
+
+The league is public; no cookie is needed. Only `R/snapshot-espn.R` ever needed
+one, and it has already run.
+
+- `winProbability` lives on the **`mMatchupScore`** view only — `mScoreboard`,
+  which `fflr::live_scoring()` uses, does not carry it.
+- `bonusWin` is the *projected* median win, computed by fflr, not served.
+- `toPlay` counts starters whose game **has yet to kick off**, so it is 0 by
+  mid-afternoon with games still running. A roster is done when its projection
+  has converged on its score.
+- ESPN serves only its *latest* simulation, so anything historical (the
+  playoff-odds trend) has to be recorded as it happens.
+
+## Deploying and the updater
+
+**`make site` does not deploy the updater.** Anything under `updater/` needs
+`make config` (or `make deploy`), or the Pi keeps running the old container and
+`/data/` silently keeps its old shape.
+
+`updater/update.R` is PID 1 in a loop, not cron, because the cadence depends on
+the data. `updater/README.md` documents each file and its cadence. Its
+guarantees, which new code should preserve: nothing is overwritten on failure,
+a zero-row result counts as a failure rather than data, writes are atomic, and
+a missing upstream field should cost a column in a page — never the whole file.
+
+`data/odds.json` is the one file that cannot be rebuilt. Back it up before
+touching `data/`, locally or on the Pi.
+
+Both `_site/` and `data/` are gitignored build artifacts. `_site/` is safe to
+patch by hand while testing; `make render` discards it. Refresh `data/` with a
+single real pass: `ONCE=1 OUT_DIR=data Rscript updater/update.R`.
+
+## House style
+
+Comments here are dense and explain **why**, including approaches that were
+tried and failed, with dates. Match that: a comment restating the code is
+noise, but one recording that `caddy reload` silently kept serving the old
+config saves the next person an hour.
+
+Colour has a grammar. Owner identity is categorical and means the same person
+on every page; anything continuous uses viridis. The two never mix.
+
+Charts can't read CSS variables for mark fills — spread `base()` into every
+`Plot.plot()` and take colours from the `theme` the draw function is handed.
+Plot also ignores `dx`/`inset` on rule marks and a band scale's `apply()`
+returns the band's leading edge, so cut lines are measured and appended to the
+returned SVG; `p-standings.js` and `p-live.js` have worked examples.
+
+`build-site.R` rewrites the literal string `from "./app.js"` to add a
+cache-busting `?v=`. Write that import exactly, double quotes and all, or a new
+page can run against a stale cached `app.js`.
+
+The site prefers an honest gap to a confident wrong number: "nothing yet" over
+stale data, and derived or estimated figures labelled as such. Check numbers
+against something independent before believing them.
+
+Git: local-only, no remote, small focused commits straight onto `master`.
