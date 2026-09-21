@@ -356,7 +356,13 @@ th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: var(--muted); }
 th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 3px; }
 th.sorted { color: var(--accent); }
-.sort-arrow { display: inline-block; width: .75em; text-align: left; }
+/* The arrow holds a fixed width so a header doesn't jump when its column is
+   sorted -- but that width is inside the cell, and every one of these headers
+   is right-aligned, so reserving it pushed each label .75em left of the values
+   it labels. The negative margin cancels the advance without giving up the
+   fixed box: the label lands on the same right edge as the cells below it, and
+   the glyph hangs into the .55rem padding gutter it has to itself. */
+.sort-arrow { display: inline-block; width: .75em; text-align: left; margin-right: -.75em; }
 
 /* segmented control — switches which series a chart draws */
 /* A toolbar that stays put once its section scrolls under the masthead --
