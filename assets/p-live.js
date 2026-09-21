@@ -5,7 +5,8 @@
    /data/live.json, which the updater rewrites every 60 seconds while a game
    window is open and hourly the rest of the week. */
 
-import { Plot, ownerColor, loadJSON, responsive, base, fmt } from "./app.js";
+import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt,
+         sortableTable, seasonRecords, playedScores, weeksThrough } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -24,7 +25,12 @@ const S = {
 };
 
 const el = (id) => document.getElementById(id);
-const CUT = 5;   // ten teams: the top five clear the median
+
+/* How many teams clear the median. With an even league the line falls between
+   the two middle scores, so exactly half of them do; with an odd one the
+   middle team is ON the line and takes the loss. Same rule as
+   `seasonRecords()`, which settles the completed weeks. */
+const cutOf = (n) => Math.floor(n / 2);
 
 /* ── shaping ─────────────────────────────────────────────────────────────── */
 
@@ -44,6 +50,9 @@ function absorb(live) {
       proj,
       remaining: proj - scored,
       toPlay: +d.toPlay || 0,
+      // ESPN's own, the number FantasyCast shows. Null on a payload written by
+      // an updater from before it was fetched, so nothing may assume it.
+      winProb: d.winProb == null ? null : +d.winProb,
       // once a roster is done ESPN's projection has converged on the score
       final: proj - scored < 0.01,
     };
@@ -180,9 +189,10 @@ function median(width, t) {
      on that team's own row rather than in the gap below it. Same fix as the
      playoff cut on Standings: measure the band and draw the divider onto the
      returned SVG. */
-  if (order.length > CUT) {
+  const cut = cutOf(order.length);
+  if (order.length > cut) {
     const band = svg.scale("y");
-    const at = band.apply(order[CUT - 1]) + band.bandwidth
+    const at = band.apply(order[cut - 1]) + band.bandwidth
              + (band.step - band.bandwidth) / 2;
     const NS = "http://www.w3.org/2000/svg";
     const line = document.createElementNS(NS, "line");
@@ -195,6 +205,215 @@ function median(width, t) {
     svg.append(line);
   }
   return svg;
+}
+
+/* ── if the projections hold ─────────────────────────────────────────────
+
+   The standings this week would produce, settled two ways.
+
+   Face value needs no model at all: a roster's projection either beats its
+   opponent's or it doesn't, and it either lands in the top half of the league
+   or it doesn't. Add those two wins to the weeks already in the books and sort.
+   (The median column it produces agrees with ESPN's own `bonusWin` flag on the
+   same payload -- but it is computed here rather than read, so the table can
+   never disagree with the bars above it.)
+
+   By probability is settled from two different places, because ESPN only
+   supplies half of it. The matchup half is ESPN's own: `winProb` is the number
+   FantasyCast puts on the scoreboard, fetched by the updater and reported
+   here as given. The median half has no upstream equivalent -- ESPN has no
+   concept of a probability for a game it doesn't know the league plays -- so
+   it is simulated: SIMS finishes, each roster's remaining points drawn from a
+   gamma with its projected remainder as the mean -- gamma rather than normal
+   because points can't go negative and the upside tail is the longer one --
+   SPREAD as the relative spread per starter still to come, which works out to a
+   shape of toPlay/SPREAD² whatever the projection itself happens to be.
+
+   SPREAD is a guess, not a calibration: /data/ has a history of final scores
+   but none of the projections they were measured against, so there is nothing
+   here to fit it to. 0.7 per starter puts a full ten-starter roster near 25
+   points of spread on a 110 projection, about what a season of scores shows --
+   enough to be worth a column, not enough to bet on.
+
+   The same simulation also produces a matchup probability, which is NOT shown
+   while ESPN supplies one: it is the fallback for a live.json written by an
+   updater from before `winProb` was fetched, and it doubles as the only check
+   on SPREAD there is. Against ESPN's numbers on one mid-Sunday payload all ten
+   rosters landed within 5 points, mean 1.6 -- which is the real argument for
+   the median column, since it is drawn from the same simulation.
+
+   Two further honest caveats. `toPlay` counts starters whose game has yet to
+   KICK OFF, so from Sunday afternoon a roster with players mid-game reads zero
+   with points still to come; those fall back to a single chunk, the widest
+   this model gets, which errs toward uncertainty rather than away from it --
+   and by then the remainder is small enough that the absolute spread is too.
+   And rosters are drawn independently, though two managers starting the same
+   game's receivers really do move together; correcting that needs per-player
+   projections the updater doesn't publish. */
+
+const SIMS = 20000;
+const SPREAD = 0.7;
+const SEED = 0x6aa5;   // fixed, so identical data never reshuffles the numbers
+
+/* This week's two games per team, both ways. */
+function outcomes(cut) {
+  const n = S.rows.length;
+  const index = new Map(S.rows.map((d, i) => [d.abbrev, i]));
+  const opp = S.rows.map((d) => index.get(d.opp) ?? -1);
+  const rank = new Map(S.ranked.map((d, i) => [d.abbrev, i]));
+
+  // face value: 1 win, 0 tie, -1 loss; null where there is no opponent at all
+  const det = S.rows.map((d, i) => ({
+    h2h: opp[i] < 0 ? null : Math.sign(d.projMargin),
+    med: rank.get(d.abbrev) < cut ? 1 : -1,
+  }));
+
+  const pWin = new Float64Array(n), pMed = new Float64Array(n);
+
+  if (S.allFinal) {
+    // nothing left to draw: the week has already happened
+    det.forEach((o, i) => { pWin[i] = o.h2h > 0 ? 1 : 0; pMed[i] = o.med > 0 ? 1 : 0; });
+  } else {
+    const lcg = d3.randomLcg(SEED);
+    const draw = S.rows.map((d) => {
+      if (d.remaining < 0.01) return null;          // finished: no spread to give
+      const chunks = Math.max(d.toPlay, 1);
+      return d3.randomGamma.source(lcg)(chunks / SPREAD ** 2,
+                                        SPREAD ** 2 * d.remaining / chunks);
+    });
+
+    const fin = new Float64Array(n);
+    for (let s = 0; s < SIMS; s++) {
+      for (let i = 0; i < n; i++) fin[i] = S.rows[i].scored + (draw[i] ? draw[i]() : 0);
+      for (let i = 0; i < n; i++) {
+        let above = 0;
+        for (let j = 0; j < n; j++) if (fin[j] > fin[i]) above++;
+        if (above < cut) pMed[i]++;
+        if (opp[i] >= 0 && fin[i] > fin[opp[i]]) pWin[i]++;
+      }
+    }
+    for (let i = 0; i < n; i++) { pWin[i] /= SIMS; pMed[i] /= SIMS; }
+  }
+
+  /* ESPN's number wins wherever it exists, including on a settled week: the
+     column says FantasyCast, so it reports FantasyCast rather than quietly
+     substituting a second opinion. `ours` flags the rows where there was no
+     FantasyCast number to report. */
+  return S.rows.map((d, i) => {
+    const sim = opp[i] < 0 ? null : pWin[i];
+    return {
+      ...det[i],
+      pWin: d.winProb ?? sim,
+      ours: d.winProb == null,
+      pMed: pMed[i],
+    };
+  });
+}
+
+/* Completed weeks plus this one, in the order the table opens in. */
+function project(scores, status) {
+  const cut = cutOf(S.rows.length);
+  const done = seasonRecords(playedScores(scores, status));
+  const out = outcomes(cut);
+
+  const rows = S.rows.map((d, i) => {
+    const b = done.get(d.abbrev) ?? { w: 0, l: 0, t: 0, pf: 0 };
+    const o = out[i];
+    const games = (o.h2h === null ? 0 : 1) + 1;   // matchup and median, or median alone
+    const w = (o.h2h > 0 ? 1 : 0) + (o.med > 0 ? 1 : 0);
+    const t = o.h2h === 0 ? 1 : 0;
+    return {
+      ...d, ...o,
+      wins: b.w + w,
+      losses: b.l + (games - w - t),
+      ties: b.t + t,
+      pf: b.pf + d.proj,
+      /* Probable wins: the wins already banked, plus this week weighed by how
+         likely each of its two games is rather than rounded to 0 or 1.
+         Deliberately not "xW", which every other page uses for expected wins
+         -- weekly rank against the whole league, a different number answering
+         a different question. */
+      pw: b.w + (o.pWin ?? 0) + o.pMed,
+    };
+  });
+
+  rows.sort((a, b) => b.wins - a.wins || b.pf - a.pf);
+  rows.forEach((r, i) => { r.seed = i + 1; });
+  return rows;
+}
+
+const mark = (v) =>
+  v == null ? "—"
+  : v > 0 ? '<span style="color:var(--pos)">✓</span>'
+  : v < 0 ? '<span style="color:var(--neg)">✗</span>'
+  : '<span style="color:var(--dim)">=</span>';
+
+let projTable = null;
+
+function projected(scores, status) {
+  if (!scores) {
+    el("proj-note").textContent =
+      "Season scores are unavailable, so this week can't be added onto a record.";
+    el("projected").innerHTML = "";
+    return;
+  }
+
+  const rows = project(scores, status);
+  const n = S.rows.length, cut = cutOf(n);
+  const through = weeksThrough(status, scores);
+  const sofar = through
+    ? `the ${through} completed week${through === 1 ? "" : "s"} plus this one`
+    : "this week alone, nothing else being in the books yet";
+
+  el("proj-note").innerHTML = S.allFinal
+    ? `Every roster is finished, so nothing here is a projection any more &mdash; ${sofar}, settled.`
+    : "Each week is worth two wins, the matchup and the median. " +
+      `<strong>Record</strong> takes ${sofar} at face value: every roster scores its projection. ` +
+      "<strong>Win%</strong> is ESPN's FantasyCast number; the median game is the league's own " +
+      "invention, so <strong>Med%</strong> is simulated here. <strong>PW</strong> adds both onto " +
+      "the wins already banked.";
+
+  if (projTable) { projTable.update(rows); return; }
+
+  projTable = sortableTable("#projected", {
+    sort: "seed", desc: false, rows,
+    columns: [
+      { key: "seed", label: "#", num: true, asc: true,
+        help: "Wins first, total points breaking the tie",
+        cell: (r) => r.seed },
+      { key: "abbrev", label: "Manager", asc: true, cell: (r) => ownerTag(r.abbrev) },
+      { key: "h2h", label: "H2H", num: true,
+        help: "This week's matchup, if both rosters score their projection",
+        cell: (r) => mark(r.h2h) },
+      { key: "med", label: "Med", num: true,
+        help: `The median game: the top ${cut} projections of ${n} take the second win`,
+        cell: (r) => mark(r.med) },
+      { key: "wins", label: "Record", num: true,
+        help: "Record once this week is added, median game included",
+        cell: (r) => fmt.rec(r.wins, r.losses, r.ties) },
+      { key: "pf", label: "PF", num: true,
+        help: "Points scored so far plus this week's projection",
+        cell: (r) => fmt.pts(r.pf) },
+      /* ESPN's number, reported as given. On the rare payload without one it
+         falls back to the simulation and says so rather than passing our
+         guess off as theirs. */
+      { key: "pWin", label: "Win%", num: true,
+        help: "ESPN's own win probability, the number FantasyCast shows",
+        cell: (r) => r.pWin == null ? "—"
+          : r.ours ? `<span style="color:var(--muted)" title="ESPN published none — simulated here">` +
+                     `${fmt.pct(r.pWin)}</span>`
+          : fmt.pct(r.pWin) },
+      { key: "pMed", label: "Med%", num: true,
+        help: `Chance of clearing the median. ESPN publishes none, so this is ${fmt.int(SIMS)} ` +
+              "simulated finishes, each roster drawn around its projection and more widely the " +
+              "more it has left to play",
+        cell: (r) => fmt.pct(r.pMed) },
+      { key: "pw", label: "PW", num: true,
+        help: "Probable wins: wins banked, plus this week's two games weighed by probability " +
+              "rather than rounded. Not xW, which is expected wins on the other pages",
+        cell: (r) => r.pw.toFixed(1) },
+    ],
+  });
 }
 
 /* ── chrome ──────────────────────────────────────────────────────────────── */
@@ -238,17 +457,21 @@ function closest() {
 /* ── wiring ──────────────────────────────────────────────────────────────── */
 
 async function fetchAll() {
-  const [status, live] = await Promise.all([
+  /* scores.json is the completed weeks, and only the completed weeks -- the
+     projected table needs a record to add this week onto, and live.json knows
+     nothing before kickoff. */
+  const [status, live, scores] = await Promise.all([
     loadJSON("/data/status.json", { fresh: true }).catch(() => null),
     loadJSON("/data/live.json", { fresh: true }).catch(() => null),
+    loadJSON("/data/scores.json", { fresh: true }).catch(() => null),
   ]);
-  return { status, live };
+  return { status, live, scores };
 }
 
 const charts = [];
 let wired = false;
 
-function paint({ status, live }) {
+function paint({ status, live, scores }) {
   if (!absorb(live)) {
     el("banner").innerHTML = note("error",
       "No live data yet. The season so far is on " +
@@ -256,6 +479,7 @@ function paint({ status, live }) {
     return status;
   }
   chrome(status);
+  projected(scores, status);
   if (!wired) {
     wired = true;
     charts.push(responsive("#matchups", matchups), responsive("#median", median));
