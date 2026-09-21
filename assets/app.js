@@ -271,6 +271,17 @@ export const fmt = {
     const s = ["th", "st", "nd", "rd"], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   },
+  /* A duration in one unit: 45s, 4m, 2h, 3d. Rounded DOWN, so an age never
+     claims more time has passed than has. (Lives here rather than as a bare
+     `span` export -- four page modules already have a local `span` of their
+     own, and importing this one would collide.) */
+  span: (ms) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}m`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h`;
+    return `${Math.floor(s / 86400)}d`;
+  },
 };
 
 /* ── season progress ─────────────────────────────────────────────────────── */
@@ -569,3 +580,155 @@ function trackMastheadHeight() {
   set();
 }
 trackMastheadHeight();
+
+/* ── the feed stamp ───────────────────────────────────────────────────────
+   One line in the masthead about the feed itself: when the updater last wrote
+   a number, and when it is due back. Wired here rather than page by page
+   because every page imports app.js.
+
+   Two clocks, and keeping them apart is the whole job:
+
+     status.updated  the last PASS. Rewritten every five minutes even when
+                     nothing was fetched, so it is a heartbeat, not news.
+     status.changed  the last time a file the pages read actually changed.
+                     This is what "updated 4m ago" means.
+
+   And a third thing the stamp tracks on its own: what THIS page loaded with.
+   /live/ is the only page that repaints itself, so once a pass lands that the
+   page hasn't absorbed, the stamp offers a reload rather than quietly
+   implying the table underneath it moved too. A page that does repaint calls
+   `stampSynced()` and the stamp follows the feed silently. */
+
+/** Parse a timestamp written by the updater.
+ *  R's `format(%z)` gives ±hhmm. ECMA-262's Date Time String Format specifies
+ *  ±hh:mm only, so the short form falls through to each engine's own
+ *  implementation-defined parser -- which happens to work everywhere tried,
+ *  and is exactly the kind of thing that stops working. Normalise first. */
+export const parseStamp = (s) => {
+  if (!s) return null;
+  const d = new Date(String(s).replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+  return isNaN(+d) ? null : d;
+};
+
+const POLL_FLOOR = 30e3;      // never ask for status.json oftener than this
+const POLL_BLIND = 5 * 60e3;  // ...or than this, with no nextDue to aim at
+const GRACE = 5e3;            // the updater's clock is not this browser's
+
+const stamp = {
+  el: null,
+  status: null,   // the newest status.json this tab has seen
+  seen: null,     // the `changed` the numbers ON THIS PAGE came from
+  fed: false,     // a page is calling stampSynced(), so stop polling for it
+  html: "",       // last markup written, so a tick that changes nothing is free
+  timer: 0,
+  polled: 0,
+};
+
+function stampRender() {
+  const { el, status: s } = stamp;
+  if (!el) return;
+  if (!s) { el.hidden = true; return; }
+
+  const now = Date.now();
+  const at = parseStamp(s.changed ?? s.updated);
+  const due = parseStamp(s.nextDue);
+  const stale = s.status === "stale";
+  // Only a real change counts as being behind. Keyed on `changed` and not on
+  // `updated`, or every page would sprout a reload link every five minutes.
+  const behind = !!(stamp.seen && s.changed && s.changed !== stamp.seen);
+
+  const bits = ['<span class="stamp-dot"></span>'];
+  // "stale" is a fact about the FEED, but the age stays the age of the numbers
+  // on screen -- that is the half a reader can do anything with. Phrased "1h
+  // old" rather than "stale since 1h ago", which reads as when it broke.
+  bits.push(`<span class="stamp-at">${
+    stale ? `stale · ${at ? `${fmt.span(now - at)} old` : "age unknown"}`
+          : `updated ${at ? `${fmt.span(now - at)} ago` : "—"}`}</span>`);
+  if (behind) {
+    bits.push('<button class="stamp-reload" type="button" ' +
+              'title="The updater has written new numbers since this page loaded">' +
+              "reload</button>");
+  } else if (due && +due > now && !stale) {
+    bits.push(`<span class="stamp-next">next ~${fmt.span(+due - now)}</span>`);
+  }
+
+  const html = bits.join("");
+  el.hidden = false;
+  el.dataset.mode = s.mode ?? "";
+  el.dataset.state = stale ? "stale" : behind ? "behind" : "ok";
+  const since = stale ? parseStamp(s.staleSince) : null;
+  el.title = [
+    at ? `Data last written ${at.toLocaleString()}` : "",
+    since ? `Upstream failing since ${since.toLocaleString()}` : "",
+  ].filter(Boolean).join("\n");
+  // Rewriting innerHTML every second would blow away focus on the reload
+  // button while someone was tabbing to it.
+  if (html !== stamp.html) { stamp.html = html; el.innerHTML = html; }
+}
+
+async function stampPoll() {
+  stamp.polled = Date.now();
+  try {
+    const s = await loadJSON("/data/status.json", { fresh: true });
+    // First look: whatever the feed says now is what this page's own fetches
+    // are getting, give or take the milliseconds between two requests.
+    if (stamp.seen === null) stamp.seen = s.changed ?? null;
+    stamp.status = s;
+  } catch {
+    // Keep the last good status. An unreachable /data/ is exactly when the
+    // age on screen is worth watching, so the clock keeps running.
+  }
+  stampRender();
+}
+
+function stampTick() {
+  clearTimeout(stamp.timer);
+  if (document.hidden) return;   // resumed by the visibilitychange handler
+  stampRender();
+
+  const now = Date.now();
+  const due = parseStamp(stamp.status?.nextDue);
+  // No nextDue means an updater from before it was written, or a local
+  // ONCE=1 pass that is never coming back -- nothing to aim at, so poll slowly
+  // rather than every thirty seconds forever.
+  const floor = due ? POLL_FLOOR : POLL_BLIND;
+  if (!stamp.fed && (!due || now >= +due + GRACE) && now - stamp.polled >= floor) stampPoll();
+
+  // A second's resolution only earns its keep near the changeover.
+  const soon = due && +due - now < 90e3;
+  stamp.timer = setTimeout(stampTick, soon ? 1000 : 15000);
+}
+
+/** Tell the stamp the page has repainted from this status, so it stops
+ *  offering a reload. Only /live/ needs this; every other page really is
+ *  showing the payload it loaded with.
+ *
+ *  The first call also hands the stamp over: it stops polling status.json for
+ *  itself and lives on what the page gives it. Otherwise the two cadences
+ *  interleave and the stamp spends the thirty seconds between its own poll and
+ *  the page's next repaint offering a reload for numbers already on the way.
+ *  (The one poll at load still happens -- nothing can know yet whether a page
+ *  is going to feed it.) */
+export function stampSynced(status) {
+  if (!status?.updated) return;
+  stamp.fed = true;
+  stamp.status = status;
+  if (status.changed) stamp.seen = status.changed;
+  stampRender();
+}
+
+function trackFeedStamp() {
+  const el = document.getElementById("stamp");
+  if (!el) return;
+  stamp.el = el;
+  el.addEventListener("click", (e) => {
+    if (e.target.closest(".stamp-reload")) location.reload();
+  });
+  // A laptop woken from sleep comes back with a countdown long past due; catch
+  // up on the spot rather than at the end of whatever timeout was pending.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(stamp.timer); else stampTick();
+  });
+  stampPoll().then(stampTick);
+}
+trackFeedStamp();

@@ -48,7 +48,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 
 | `/data/` | one row per | key fields |
 |---|---|---|
-| `status.json` | (object) | `status`, `mode`, `season`, `week`, `complete`, `updated` |
+| `status.json` | (object) | `status`, `mode`, `season`, `week`, `complete`, `updated`, `changed`, `nextDue` |
 | `live.json` | team, this week | `totalPointsLive`, `totalProjectedPointsLive`, `toPlay`, `bonusWin`, `winProb` |
 | `scores.json` | team-week | `points`, `expectedWins`, `matchupId` |
 | `standings.json` | team | `wins`, `losses`, `pointsFor`, `playoffSeed`, `streakType` |
@@ -123,6 +123,14 @@ contradicts itself. `status.week` is the week *in play*; `status.complete` is
 the last one *settled*; `weeksThrough()` takes the lower against the data.
 
 **Live is the only page that wants the in-progress week**, via `live.json`.
+
+`status.updated` is the loop's heartbeat -- it moves every pass whether or not
+anything was fetched. `status.changed` is the mtime of the newest data file,
+which is the only one of the two that means "new numbers". The masthead stamp
+(`app.js`, `#stamp`) counts from `changed` and down to `nextDue`, and offers a
+reload when `changed` moves past what the open page loaded with. A page that
+refreshes itself calls `stampSynced(status)` and takes the stamp over; only
+`/live/` does.
 
 ## ESPN notes
 

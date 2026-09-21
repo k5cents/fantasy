@@ -19,6 +19,9 @@
 <header class="masthead">
   <div class="masthead-inner">
     <a class="wordmark" href="/">GAA<span class="dot">.</span><span class="sub">est. 2015</span></a>
+    <!-- filled by app.js from /data/status.json; stays hidden if the feed is
+         unreachable, since a blank clock is better than a wrong one -->
+    <div class="stamp" id="stamp" hidden></div>
     <nav class="nav">
       <a href="/">Home</a>
       <a href="/live/">Live</a>

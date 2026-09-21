@@ -106,12 +106,34 @@ record_odds <- function(dir, week) {
   TRUE
 }
 
+#' When the DATA last changed, as opposed to when the loop last ran.
+#'
+#' status.json is rewritten every pass as a heartbeat, so `updated` moves every
+#' five minutes whether or not a number did. The site header needs the other
+#' thing -- the last time a file the pages actually read was rewritten -- and
+#' keying that on `updated` would have every page announcing fresh numbers all
+#' afternoon with nothing behind them.
+#'
+#' Read off the mtimes rather than tracked in `state`: that survives a restart
+#' of the container (which `state` does not, so a 3am restart would otherwise
+#' report no data until the first write), and a writer added later cannot
+#' forget to report itself. Costs one stat() per file per pass. The `.json$`
+#' pattern also skips write_atomic()'s `.json.tmp` files.
+data_changed <- function(dir) {
+  f <- setdiff(list.files(dir, pattern = "\\.json$", full.names = TRUE),
+               file.path(dir, "status.json"))
+  if (!length(f)) return(NULL)
+  max(file.mtime(f))
+}
+
 #' The heartbeat file. Uptime Kuma keyword-matches "ok" on this, which checks
 #' the whole chain -- Cloudflare, both Caddys, the bind mount and ESPN
 #' reachability -- in a single probe. A plain HTTP check would stay green with
 #' a dead updater and eight-hour-old scores.
 write_status <- function(dir, mode, state) {
   stale <- state$fails >= 3L
+  changed <- data_changed(dir)
+  stamp <- function(x) format(x, "%Y-%m-%dT%H:%M:%S%z")
   # NULL inside a list serialises as {} rather than being omitted
   write_atomic(Filter(Negate(is.null), list(
     status  = if (stale) "stale" else if (mode == "sleep") "sleep" else "ok",
@@ -119,8 +141,16 @@ write_status <- function(dir, mode, state) {
     season  = state$season,
     week    = state$week,
     complete = complete_week(state),
-    updated = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"),
+    updated = stamp(Sys.time()),
+    # The loop sleeps next_delay() on this same mode the instant after this
+    # returns, so this is where the countdown in the site header comes from --
+    # deriving it in JavaScript instead would mean a second copy of the cadence
+    # table, silently disagreeing with this one the next time it is tuned.
+    # Still an estimate: a slow pass pushes it out, an error inside pass()
+    # leaves this file behind entirely, and ONCE=1 never comes back at all.
+    nextDue = stamp(Sys.time() + next_delay(mode, state$fails)),
+    changed = if (!is.null(changed)) stamp(changed) else NULL,
     fails   = state$fails,
-    staleSince = if (stale) format(state$firstFail, "%Y-%m-%dT%H:%M:%S%z") else NULL
+    staleSince = if (stale) stamp(state$firstFail) else NULL
   )), file.path(dir, "status.json"))
 }

@@ -49,6 +49,15 @@ between runs.
   one — the extra 272 KB only while a game window is open. If ESPN drops the
   field the column falls back to a simulation in the page and the scoreboard
   is written regardless.
+- **`updated` is a heartbeat; `changed` is news.** `status.json` is rewritten
+  every pass, so `updated` moves every five minutes with nothing behind it.
+  The site header needs the other thing, and gets it from `changed` -- the
+  newest mtime under `OUT_DIR`, so it survives a restart of the container and
+  no future writer has to remember to report itself.
+- **`nextDue` is where the header's countdown comes from.** Written from the
+  same `next_delay()` the loop is about to sleep on, so the page never carries
+  a second copy of the cadence table to drift from this one. An estimate: a
+  slow pass pushes it out, and `ONCE=1` never comes back at all.
 - **`ffl_info()` is never called from the loop body** — it is a live request.
   It's cached for six hours; every other response already carries `seasonId`
   and `scoringPeriodId`.

@@ -6,7 +6,8 @@
    window is open and hourly the rest of the week. */
 
 import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt,
-         sortableTable, seasonRecords, playedScores, weeksThrough } from "./app.js";
+         sortableTable, seasonRecords, playedScores, weeksThrough,
+         stampSynced } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -472,6 +473,9 @@ const charts = [];
 let wired = false;
 
 function paint({ status, live, scores }) {
+  // This page follows the feed on its own, so the masthead stamp should show
+  // the feed's age rather than offering a reload for numbers already on screen.
+  stampSynced(status);
   if (!absorb(live)) {
     el("banner").innerHTML = note("error",
       "No live data yet. The season so far is on " +

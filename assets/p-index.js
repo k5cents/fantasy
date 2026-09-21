@@ -1,4 +1,4 @@
-import { ownerColor, ownerTag, loadJSON, fmt, fail } from "./app.js";
+import { ownerColor, ownerTag, loadJSON, fmt, fail, parseStamp } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -18,7 +18,12 @@ try {
   ]);
   const line = document.getElementById("status-line");
   if (status.status === "sleep" || status.status === "offseason") {
-    line.textContent = `Offseason · last updated ${status.updated ?? "—"}`;
+    // `updated` is the loop's heartbeat and moves every few minutes all winter;
+    // `changed` is when a number last actually moved, which is what this line
+    // has always meant. Raw ISO with an offset was never for reading, either.
+    const at = parseStamp(status.changed ?? status.updated);
+    line.textContent = at ? `Offseason · last updated ${fmt.span(Date.now() - at)} ago`
+                          : "Offseason";
   } else {
     line.textContent = `${status.season} · week ${status.week}`;
   }
