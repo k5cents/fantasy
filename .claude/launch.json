@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8899", "--directory", "_site"],
       "port": 8899
+    },
+    {
+      "name": "gaa-trade",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["SITE_DIR=_site", "PORT=8898", "Rscript", "updater/trade.R"],
+      "port": 8898
     }
   ]
 }

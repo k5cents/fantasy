@@ -25,18 +25,23 @@ RUN apt-get update \
 # releases since were never tagged, so `@2026.0.1` resolves to nothing. Pinning
 # matters -- an unpinned master would let a rebuild pick up a breaking change
 # mid-season.
-ARG FFLR_REF=df2cbd19a86cb16e9f6f56df79459dabc9c1bea4
-RUN install2.r --error --skipinstalled httr jsonlite tibble remotes \
+#
+# 0a36133 is fflr 2026.0.2, the first with evaluate_trade(), which trade.R serves.
+# httpuv is trade.R's server; the updater never loads it.
+ARG FFLR_REF=0a3613312f7c39c050edb1aabf47b86711dabe41
+RUN install2.r --error --skipinstalled httr jsonlite tibble remotes httpuv \
  && FFLR_REF="$FFLR_REF" R -e "remotes::install_github(paste0('k5cents/fflr@', Sys.getenv('FFLR_REF')), upgrade = 'never')" \
  && rm -rf /tmp/downloaded_packages
 
 WORKDIR /app
-COPY teams.json update.R cadence.R writers.R join.R lineups.R positions.R ./
+COPY teams.json update.R cadence.R writers.R join.R lineups.R positions.R trade.R ./
 
 ENV OUT_DIR=/srv/data \
     FFL_LEAGUE_ID=252353 \
     TZ=America/New_York
 
+# One image, two containers: gaa-data runs this CMD, gaa-trade overrides it
+# with trade.R (see compose.yml).
 # No HEALTHCHECK: the meaningful signal is the freshness of status.json, which
 # Uptime Kuma keyword-checks through the whole chain from outside.
 CMD ["Rscript", "/app/update.R"]

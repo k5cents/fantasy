@@ -19,6 +19,27 @@ between runs.
 | `lineups.json` | box scores via `lineups.R`: actual, optimal and autopilot per team-week | as each week completes, then daily |
 | `positions.json` | the same box scores via `positions.R`: points by position among starters, per team-week | as each week completes, then daily |
 
+## trade.R — the other container
+
+The same image runs a second container, `gaa-trade`, with `trade.R` as its
+entrypoint: `fflr::evaluate_trade()` over HTTP for the `/trade/` page, on two
+GET routes that gaa-web's Caddy proxies at `/api/*`.
+
+| Route | Returns |
+|---|---|
+| `/api/trade/rosters` | every rostered player, owner abbrevs, this week's projection; plus `season`, `week`, `restThrough`, `deadline` |
+| `/api/trade/evaluate?team=KIER&give=1,2&receive=3&span=week\|rest` | `evaluate_trade()`'s rows, crosswalked, with its warnings |
+
+It writes nothing and mounts nothing. Rosters and evaluations are cached for
+five minutes in-process; cache misses are capped at 30 per ten minutes, since
+each one costs ESPN a request per week scored. It is single-threaded, so a
+rest-of-season evaluation (~5 s) holds up any other request behind it.
+`fflr`'s own errors -- a player no longer on the roster -- come back as a 422
+with the message intact, for the page to explain.
+
+Locally, `make trade` serves `_site/` from the same process, so the page and
+its API share an origin as they do behind Caddy.
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -28,6 +49,8 @@ between runs.
 | `TZ` | `America/New_York` | must be a zone name, never a fixed offset |
 | `MIN_INTERVAL` | `3` | seconds between outbound calls |
 | `ONCE` | unset | set to run a single pass and exit |
+| `PORT` | `8771` | `trade.R` only |
+| `SITE_DIR` | unset | `trade.R` only: also serve this directory, for local previews |
 
 ## Behaviour worth knowing
 

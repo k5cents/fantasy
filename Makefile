@@ -8,7 +8,7 @@ REMOTE   := ~/services/gaa
 SSH      := ssh -p $(SSH_PORT)
 PORT     := 8899
 
-.PHONY: help history lineups positions snapshot render serve deploy site config logs status clean
+.PHONY: help history lineups positions snapshot render serve trade deploy site config logs status clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -33,6 +33,10 @@ render: ## Build _site/
 serve: render ## Build and serve locally
 	@echo "→ http://localhost:$(PORT)"
 	@python3 -m http.server $(PORT) --directory _site
+
+trade: render ## Build and serve locally WITH the trade API (needs fflr)
+	@echo "→ http://localhost:8898/trade/"
+	@SITE_DIR=_site PORT=8898 Rscript updater/trade.R
 
 site: render ## Push _site/ to k5aux — instant, no container touched
 	@$(SSH) $(HOST) 'mkdir -p $(REMOTE)/site $(REMOTE)/data'

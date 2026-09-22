@@ -21,6 +21,7 @@ services:
 
   gaa-data:
     build: ./updater
+    image: gaa-r
     container_name: gaa-data
     restart: unless-stopped
     environment:
@@ -29,3 +30,24 @@ services:
       TZ: "America/New_York"
     volumes:
       - ./data:/srv/data
+
+  # fflr::evaluate_trade() on request, for /trade/. The same image as gaa-data
+  # -- same pinned fflr, same crosswalk -- with a different entrypoint. No
+  # volume and no published port: gaa-web reaches it over the compose network
+  # as gaa-trade:8771, and nothing else can reach it at all.
+  #
+  # Both services name the image gaa-r and both carry the `build:`, rather
+  # than this one leaning on gaa-data's: a service with only `image:` asks a
+  # registry for it when it's missing, and whether compose builds first is not
+  # something to find out on the Pi. The second build is all cache hits.
+  gaa-trade:
+    build: ./updater
+    image: gaa-r
+    container_name: gaa-trade
+    restart: unless-stopped
+    command: ["Rscript", "/app/trade.R"]
+    depends_on: [gaa-data]
+    environment:
+      FFL_LEAGUE_ID: "252353"
+      PORT: "8771"
+      TZ: "America/New_York"

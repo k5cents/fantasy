@@ -12,6 +12,15 @@
 		file_server
 	}
 
+	# The trade calculator: the one thing on the site computed at view time,
+	# by fflr::evaluate_trade() in the gaa-trade container. `handle`, not
+	# `handle_path` -- trade.R routes on the full /api/trade/... path. A
+	# rest-of-season evaluation takes several seconds, well inside every
+	# default timeout between here and Cloudflare. It sets its own no-store.
+	handle /api/* {
+		reverse_proxy gaa-trade:8771
+	}
+
 	# Vendored Plot/d3 and the subsetted fonts are content-addressed by version
 	# and never change in place.
 	handle_path /lib/* {
