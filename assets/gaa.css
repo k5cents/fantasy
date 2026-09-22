@@ -469,6 +469,12 @@ th.txt .sort-arrow { margin-right: 0; }
 .trade-summary { flex: 1 1 22rem; font-size: .88rem; color: var(--muted); line-height: 1.5; }
 .trade-summary b { color: var(--fg); font-weight: 600; }
 .trade-summary .dim { color: var(--dim); }
+/* A chip in running text. .owner is inline-flex and its first item is the
+   empty colour bar, which has no baseline -- so the chip sat on the line by
+   its bottom edge and its label rode ~3px above the words around it. Take the
+   bar out of baseline alignment and the chip's baseline becomes its label's. */
+.trade-bar .owner, #result .owner { align-items: baseline; }
+.trade-bar .owner::before, #result .owner::before { align-self: center; }
 .trade-summary .swap { color: var(--accent); margin: 0 .6rem; font-weight: 700; }
 .trade-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
 
