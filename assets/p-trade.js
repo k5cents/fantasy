@@ -13,7 +13,7 @@
    The whole selection lives in the query string, so a trade is a link:
    /trade/?team=KIER&with=BILL&give=4427366&receive=4685382&span=rest */
 
-import { Plot, ownerColor, ownerTag, responsive, base, fmt, sortableTable,
+import { Plot, ownerColor, ownerTag, responsive, base, fmt,
          segmented, fail, parseStamp } from "./app.js";
 
 const d3 = globalThis.d3;
@@ -284,27 +284,46 @@ function drawResult() {
   el("weekly-card").hidden = !multi;
   if (multi) S.chart ? S.chart.redraw() : (S.chart = responsive(el("weekly"), drawWeekly));
 
-  sortableTable(el("detail"), {
-    sort: "scoringPeriodId",
-    desc: false,
-    rows: R.rows,
-    columns: [
-      { key: "scoringPeriodId", label: "Wk", num: true, asc: true, cell: (d) => d.scoringPeriodId },
-      { key: "abbrev", label: "Team", asc: true, cell: (d) => ownerTag(d.abbrev) },
-      { key: "scoreBefore", label: "Before", num: true, cell: (d) => fmt.pts(d.scoreBefore) },
-      { key: "scoreAfter", label: "After", num: true, cell: (d) => fmt.pts(d.scoreAfter) },
-      { key: "delta", label: "Δ", num: true, cell: (d) => `<span class="${tone(d.delta)}">${signed(d.delta)}</span>` },
-      { key: "startersIn", label: "Into the lineup", left: true, value: (d) => d.startersIn ?? "",
-        cell: (d) => `<span class="wrap">${esc(d.startersIn ?? "—")}</span>` },
-      { key: "startersOut", label: "Out of it", left: true, value: (d) => d.startersOut ?? "",
-        cell: (d) => `<span class="wrap">${esc(d.startersOut ?? "—")}</span>` },
-      { key: "byes", label: "On bye", left: true, value: (d) => d.byes ?? "",
-        help: "Traded players, on either side, whose NFL team is off that week",
-        cell: (d) => (d.byes ? `<span class="wrap">${esc(d.byes)}</span>` : "") },
-    ],
-  });
+  drawDetail(R, teams);
 
   drawSummary();
+}
+
+/** One row per week, the two teams side by side under a header row of owner
+ *  chips, so a week reads across: what the trade did to each lineup at once.
+ *  A plain table rather than sortableTable(), which rebuilds its whole <thead>
+ *  on every sort and so can't carry the group row -- and week order is the
+ *  one worth reading this in. evaluate_trade()'s `byes` is left out: it was
+ *  a mostly empty column costing the width the lineups need. */
+function drawDetail(R, teams) {
+  const byWeek = d3.group(R.rows, (d) => d.scoringPeriodId, (d) => d.abbrev);
+  const weeks = [...byWeek.keys()].sort((a, b) => a - b);
+  const names = (s) => esc(s ?? "");
+
+  const lineup = (d) => {
+    if (!d?.startersIn && !d?.startersOut) return '<span class="dim">no change</span>';
+    return (d.startersIn ? `<span class="in">+ ${names(d.startersIn)}</span>` : "") +
+      (d.startersOut ? `<span class="out">− ${names(d.startersOut)}</span>` : "");
+  };
+  const side = (d) => d
+    ? `<td class="num grp">${fmt.pts(d.scoreBefore)}</td>` +
+      `<td class="num">${fmt.pts(d.scoreAfter)}</td>` +
+      `<td class="num"><span class="${tone(d.delta)}">${signed(d.delta)}</span></td>` +
+      `<td class="txt lineup">${lineup(d)}</td>`
+    : '<td class="grp" colspan="4"></td>';
+
+  el("detail").innerHTML =
+    "<thead>" +
+      `<tr class="grp-head"><th></th>${teams.map((t) =>
+        `<th class="grp txt" colspan="4">${ownerTag(t)}</th>`).join("")}</tr>` +
+      `<tr><th>Wk</th>${teams.map(() =>
+        '<th class="grp">Before</th><th>After</th><th>Δ</th><th class="txt">Lineup</th>').join("")}</tr>` +
+    "</thead><tbody>" +
+    weeks.map((w) => {
+      const wk = byWeek.get(w);
+      return `<tr><td class="num">${w}</td>${teams.map((t) => side(wk.get(t)?.[0])).join("")}</tr>`;
+    }).join("") +
+    "</tbody>";
 }
 
 /** Each side's change in projected starting points, week by week. Bars rather

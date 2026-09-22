@@ -445,9 +445,8 @@ th.sorted { color: var(--accent); }
 .chart figure { margin: 0; }
 .chart figure > div { color: var(--muted); font-size: .75rem; }
 
-/* sortableTable's `left` columns: prose, not figures */
+/* prose columns (player names), not figures */
 th.txt, td.txt { text-align: left; }
-th.txt .sort-arrow { margin-right: 0; }
 
 /* ── trade ──────────────────────────────────────────────────────────────── */
 
@@ -538,7 +537,16 @@ th.txt .sort-arrow { margin-right: 0; }
 .trade-notes:empty { display: none; }
 .trade-notes p + p { margin-top: .4rem; }
 .trade-notes b { color: var(--fg); font-weight: 600; }
-td .wrap { display: inline-block; white-space: normal; min-width: 10rem; max-width: 18rem; }
+/* the week-by-week table: one row a week, a column group per team */
+#detail th, #detail td { vertical-align: top; }
+#detail .grp { border-left: 1px solid var(--border); padding-left: .9rem; }
+#detail .grp-head th { border-bottom: 0; padding-bottom: 0; text-transform: none; letter-spacing: .02em; }
+#detail .grp-head .owner { font-size: .85rem; color: var(--fg); }
+#detail .lineup { white-space: normal; min-width: 13rem; font-size: .82rem; line-height: 1.4; }
+#detail .lineup span { display: block; }
+#detail .lineup .in { color: var(--fg); }
+#detail .lineup .out, #detail .dim { color: var(--dim); }
+#detail .lineup .out { margin-top: .15rem; }
 .trade-note { color: var(--muted); font-size: .83rem; max-width: var(--prose); margin-top: 1rem; }
 
 @media (max-width: 760px) {

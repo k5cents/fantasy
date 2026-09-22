@@ -154,8 +154,6 @@ export function fail(el, err) {
      value  optional accessor for the sort value (defaults to d[key])
      cell   (d, i) -> innerHTML for the cell
      num    right-align with tabular figures
-     left   left-align, header and cells -- for prose columns (player names)
-            that read wrong hung off a right edge
      asc    sort ascending on first click (default: descending)
 */
 export function sortableTable(target, { columns, rows, sort, desc }) {
@@ -183,13 +181,13 @@ export function sortableTable(target, { columns, rows, sort, desc }) {
       const active = c.key === key;
       const aria = active ? (dir ? "descending" : "ascending") : "none";
       return `<th data-key="${c.key}" tabindex="0" role="columnheader"` +
-        ` aria-sort="${aria}" class="sortable${active ? " sorted" : ""}${c.left ? " txt" : ""}"` +
+        ` aria-sort="${aria}" class="sortable${active ? " sorted" : ""}"` +
         (c.help ? ` title="${c.help}"` : "") +
         `>${c.label}<span class="sort-arrow">${active ? (dir ? "↓" : "↑") : ""}</span></th>`;
     }).join("");
 
     const body = sorted.map((d, i) => "<tr>" + columns.map((c) =>
-      `<td${c.num ? ' class="num"' : c.left ? ' class="txt"' : ""}>${c.cell(d, i)}</td>`).join("") + "</tr>").join("");
+      `<td${c.num ? ' class="num"' : ""}>${c.cell(d, i)}</td>`).join("") + "</tr>").join("");
 
     el.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body}</tbody>`;
 
