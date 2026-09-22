@@ -36,13 +36,15 @@ services:
   # volume and no published port: gaa-web reaches it over the compose network
   # as gaa-trade:8771, and nothing else can reach it at all.
   #
-  # Both services name the image gaa-r and both carry the `build:`, rather
-  # than this one leaning on gaa-data's: a service with only `image:` asks a
-  # registry for it when it's missing, and whether compose builds first is not
-  # something to find out on the Pi. The second build is all cache hits.
+  # Only gaa-data builds gaa-r; this one uses it. Giving both services the
+  # `build:` was tried first (2026-09-22) and failed: compose v5 runs the two
+  # builds in parallel and the second to finish dies with `image "gaa-r":
+  # already exists`, aborting the whole `up`. `pull_policy: never` is the other
+  # half -- without it a missing gaa-r would be looked for on Docker Hub
+  # instead of waiting for the local build.
   gaa-trade:
-    build: ./updater
     image: gaa-r
+    pull_policy: never
     container_name: gaa-trade
     restart: unless-stopped
     command: ["Rscript", "/app/trade.R"]

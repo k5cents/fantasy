@@ -33,7 +33,7 @@ GET routes that gaa-web's Caddy proxies at `/api/*`.
 It writes nothing and mounts nothing. Rosters and evaluations are cached for
 five minutes in-process; cache misses are capped at 30 per ten minutes, since
 each one costs ESPN a request per week scored. It is single-threaded, so a
-rest-of-season evaluation (~5 s) holds up any other request behind it.
+rest-of-season evaluation (~12 s on the Pi, ~5 s on the Mac) holds up any other request behind it.
 `fflr`'s own errors -- a player no longer on the roster -- come back as a 422
 with the message intact, for the page to explain.
 
