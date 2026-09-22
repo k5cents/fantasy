@@ -11,9 +11,14 @@ script: p-trade.js
 <div class="sticky-bar trade-bar">
   <div class="trade-summary" id="summary"></div>
   <div class="trade-actions">
-    <div id="span"></div>
     <button type="button" class="btn" id="go" disabled>Evaluate</button>
   </div>
+</div>
+
+<div class="trade-settings">
+  <div class="setting"><span class="k">Weeks</span><div id="span"></div></div>
+  <div class="setting"><span class="k">Waiver baseline</span><div id="baseline"></div></div>
+  <p class="setting-note" id="settings-note"></p>
 </div>
 
 <section class="trade-pick">
@@ -33,13 +38,5 @@ script: p-trade.js
   <div class="tiles" id="tiles"></div>
   <div class="card" id="weekly-card"><div class="chart" id="weekly"></div></div>
   <div class="card"><div class="table-wrap"><table id="detail"></table></div></div>
-  <p class="trade-note">
-    Scored by <a href="https://github.com/k5cents/fflr">fflr</a>&rsquo;s
-    <code>evaluate_trade()</code>: for each week, both teams&rsquo; best legal
-    starting lineup under this league&rsquo;s roster settings, from ESPN&rsquo;s
-    own weekly projections, with and without the trade. These are projected
-    points, not results, and not wins. It knows nothing about who you&rsquo;d
-    pick up with a freed roster spot, and projections weeks out are rougher
-    than this week&rsquo;s.
-  </p>
+  <p class="trade-note" id="method"></p>
 </section>

@@ -477,6 +477,28 @@ th.txt, td.txt { text-align: left; }
 .trade-summary .swap { color: var(--accent); margin: 0 .6rem; font-weight: 700; }
 .trade-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
 
+/* the two settings, under the sticky bar: they scroll away with the rosters
+   because you set them once, and the bar only has room for what changes */
+.trade-settings {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 2rem;
+  margin-bottom: 1.25rem;
+}
+.trade-settings .setting { display: flex; flex-direction: column; gap: .35rem; }
+.trade-settings .k { font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.trade-settings .seg { margin-bottom: 0; flex-wrap: wrap; }
+.trade-settings .seg button:disabled { cursor: default; opacity: .45; }
+.trade-settings .seg button:disabled:hover { color: var(--muted); }
+.setting-note { flex: 1 0 100%; font-size: .8rem; color: var(--muted); max-width: var(--prose); }
+
+/* a waiver stand-in in the lineup column: its real name, quietly tagged */
+.standin em, em.standin-key {
+  font-style: normal; font-family: var(--mono); font-size: .66rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
+  margin-left: .35rem;
+}
+em.standin-key { margin-left: 0; }
+.trade-tile .n.waiver { color: var(--dim); }
+
 .trade-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .trade-pick .card + .card { margin-top: 0; }
 .trade-head { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1rem; }
@@ -543,7 +565,7 @@ th.txt, td.txt { text-align: left; }
 #detail .grp-head th { border-bottom: 0; padding-bottom: 0; text-transform: none; letter-spacing: .02em; }
 #detail .grp-head .owner { font-size: .85rem; color: var(--fg); }
 #detail .lineup { white-space: normal; min-width: 13rem; font-size: .82rem; line-height: 1.4; }
-#detail .lineup span { display: block; }
+#detail .lineup .in, #detail .lineup .out, #detail .lineup > .dim { display: block; }
 #detail .lineup .in { color: var(--fg); }
 #detail .lineup .out, #detail .dim { color: var(--dim); }
 #detail .lineup .out { margin-top: .15rem; }

@@ -11,7 +11,16 @@
    evaluation would come back a 422.
 
    The whole selection lives in the query string, so a trade is a link:
-   /trade/?team=KIER&with=BILL&give=4427366&receive=4685382&span=rest */
+   /trade/?team=KIER&with=BILL&give=4427366&receive=4685382&span=next4&base=2
+
+   Two settings ride along with it. `span` picks the weeks: this one, the next
+   four, the rest of the regular season, or hindsight (actual points for the
+   weeks already played, rosters as they stood). `base` is the waiver
+   baseline -- fflr lets every lineup, before and after, also start the nth
+   best available player at each position, so a trade is valued above the
+   waiver wire rather than above an empty slot. Before it existed (fixed
+   2026-09-22) a lone QB's bye week scored 0 and whoever filled it looked
+   like they'd won the trade. 0 turns it off. */
 
 import { Plot, ownerColor, ownerTag, responsive, base, fmt,
          segmented, fail, parseStamp } from "./app.js";
@@ -36,6 +45,7 @@ const S = {
   give: { team: null, ids: new Set() },      // "give" is you; "receive" is them
   receive: { team: null, ids: new Set() },
   span: "rest",
+  baseline: "1",       // waiver stand-in rank as a string, the segmented control's currency
   result: null,        // the last evaluation, and the selection it was for
   resultKey: null,
   pending: null,       // AbortController for the evaluation in flight
@@ -46,7 +56,14 @@ const S = {
 
 const other = (side) => (side === "give" ? "receive" : "give");
 const ready = () => S.give.ids.size > 0 && S.receive.ids.size > 0;
-const selectionKey = () => [S.give.team, S.receive.team, S.span,
+/* Hindsight is scored on rosters alone: with actual points, "the best
+   available player" is whoever happened to boom, which is perfect foresight
+   and wipes out every trade (tried 2026-09-22 -- nine stand-ins per team in
+   two weeks, every delta 0). trade.R enforces the same; this just shows it.
+   The choice made is kept, and comes back when another span is picked. */
+const baselineNow = () => (S.span === "played" ? "0" : S.baseline);
+
+const selectionKey = () => [S.give.team, S.receive.team, S.span, baselineNow(),
   [...S.give.ids].sort().join(","), [...S.receive.ids].sort().join(",")].join("|");
 
 const roster = (team) => S.league.players
@@ -87,6 +104,7 @@ function syncURL() {
   if (S.give.ids.size) q.set("give", [...S.give.ids].join(","));
   if (S.receive.ids.size) q.set("receive", [...S.receive.ids].join(","));
   if (S.span !== "rest") q.set("span", S.span);
+  if (S.baseline !== "1") q.set("base", S.baseline);
   const s = q.toString();
   history.replaceState(null, "", location.pathname + (s ? `?${s}` : ""));
 }
@@ -106,7 +124,9 @@ function restore() {
       if (S.byId.get(id)?.abbrev === S[side].team && S[side].ids.size < MAX_SIDE) S[side].ids.add(id);
     }
   }
-  if (q.get("span") === "week") S.span = "week";
+  // an unknown value, or one this week doesn't offer, is dropped in init()
+  if (q.get("span")) S.span = q.get("span");
+  if (["0", "1", "2", "3"].includes(q.get("base"))) S.baseline = q.get("base");
 }
 
 /* ── drawing the picker ──────────────────────────────────────────────────── */
@@ -169,8 +189,58 @@ function drawAll() {
 
 /* ── evaluating ──────────────────────────────────────────────────────────── */
 
-const spanLabel = (span, L = S.league) =>
-  span === "week" || L.restThrough <= L.week ? `week ${L.week}` : `weeks ${L.week}–${L.restThrough}`;
+/** The weeks each span covers, the same way trade.R's span_weeks() resolves
+ *  them -- the page only labels them; the server decides. */
+function spanWeeks(span, L = S.league) {
+  const { week, restThrough: end } = L;
+  if (span === "played") return [1, week - 1];
+  if (span === "next4") return [week, Math.max(week, Math.min(week + 3, end))];
+  if (span === "rest") return [week, Math.max(week, end)];
+  return [week, week];
+}
+const spanLabel = (span) => {
+  const [a, b] = spanWeeks(span);
+  return a === b ? `week ${a}` : `weeks ${a}–${b}`;
+};
+
+const BASELINES = [
+  { value: "0", label: "None", help: "Score only the players on each roster; an empty slot counts as 0" },
+  { value: "1", label: "Best", help: "Every lineup may also start the best available player at each position" },
+  { value: "2", label: "2nd best", help: "The second-best available player: someone else may claim the best" },
+  { value: "3", label: "3rd best", help: "A conservative waiver wire" },
+];
+
+/** One line under the settings saying what they add up to, in words. */
+function settingsNote() {
+  const b = Number(baselineNow());
+  const weeks = S.span === "played"
+    ? `Actual points for ${spanLabel("played")}, with each roster as it stood that week.`
+    : `ESPN's projections for ${spanLabel(S.span)}.`;
+  const base = S.span === "played"
+    ? "Hindsight is rosters only: in hindsight the best available player is whoever happened to have a big week."
+    : b === 0
+    ? "Rosters only: a slot nobody can fill that week counts as 0."
+    : `Any lineup can also start the ${["", "best", "second-best", "third-best"][b]} available player at each position, so a trade has to beat the waiver wire.`;
+  el("settings-note").textContent = `${weeks} ${base}`;
+}
+
+/** Grey out the baseline in hindsight, rather than hide it, so the setting
+ *  someone chose is still visibly there to come back to. */
+function lockBaseline() {
+  const locked = S.span === "played";
+  el("baseline").querySelectorAll("button").forEach((b) => {
+    b.disabled = locked;
+    b.setAttribute("aria-pressed", String(b.dataset.value === baselineNow()));
+  });
+  el("baseline").title = locked ? "Hindsight is scored on rosters alone" : "";
+}
+
+function onSetting() {
+  lockBaseline();
+  settingsNote();
+  drawSummary();
+  syncURL();
+}
 
 async function evaluate() {
   if (!ready()) return;
@@ -183,6 +253,7 @@ async function evaluate() {
     give: [...S.give.ids].join(","),
     receive: [...S.receive.ids].join(","),
     span: S.span,
+    baseline: baselineNow(),
   });
 
   const go = el("go");
@@ -191,14 +262,22 @@ async function evaluate() {
   const box = el("result");
   box.hidden = false;
   box.classList.add("busy");
-  if (!S.result) el("verdict").innerHTML = `<span class="loading">Scoring ${spanLabel(S.span)}…</span>`;
+  // Measured on the Pi, 2026-09-22: a single week is about a second; the rest
+  // of the season with the waiver pool is closer to twenty. Say so, rather than
+  // leave a spinner that looks hung.
+  const [a, b] = spanWeeks(S.span);
+  el("verdict").innerHTML = `<span class="loading">Scoring ${spanLabel(S.span)}…` +
+    `${b - a >= 4 ? " this can take a quarter of a minute." : ""}</span>`;
 
   try {
     const res = await fetch(`${API}/evaluate?${q}`, { signal: ctl.signal });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const hint = S.span === "played"
+        ? "Hindsight can only score players who were on the same roster in every week already played."
+        : "The rosters may have changed since this page loaded — reload and pick again.";
       throw new Error(res.status === 422
-        ? `${body.error ?? "ESPN refused the trade"}. The rosters may have changed since this page loaded — reload and pick again.`
+        ? `${body.error ?? "ESPN refused the trade"}. ${hint}`
         : body.error ?? `The trade server answered HTTP ${res.status}.`);
     }
     S.result = body;
@@ -235,22 +314,34 @@ function totals(rows, team) {
     delta: d3.sum(r, (d) => d.delta),
     better: r.filter((d) => d.delta > 0.05).length,
     worse: r.filter((d) => d.delta < -0.05).length,
+    // waiver stand-ins started, summed over the weeks: the number that says
+    // how much of a team's lineup the baseline is propping up, before and after
+    waiverBefore: d3.sum(r, (d) => standins(d.replacementsBefore).length),
+    waiverAfter: d3.sum(r, (d) => standins(d.replacementsAfter).length),
     // the same bench player is usually the cut every week; list each once
     dropped: [...new Set(r.flatMap((d) => d.dropped ? d.dropped.split(", ") : []))],
   };
 }
 
-function verdict(sides) {
+/** evaluate_trade() lists stand-ins as "Name (replacement), ...". */
+const STANDIN = " (replacement)";
+const standins = (s) => (s ? s.split(", ").filter((n) => n.endsWith(STANDIN)) : []);
+
+/** Hindsight gets the past conditional: it's a trade that wasn't made. */
+function verdict(sides, past) {
   const [a, b] = sides;
-  if (!b) return `${ownerTag(a.abbrev)} ${a.delta >= 0 ? "gets better" : "gets worse"}`;
+  const [gets, wins, both] = past
+    ? ["would have got", "would have won", "Both teams would have got"]
+    : ["gets", "wins", "Both teams get"];
+  if (!b) return `${ownerTag(a.abbrev)} ${gets} ${a.delta >= 0 ? "better" : "worse"}`;
   // Not zero-sum: each side's best lineup is rebuilt around what it has left,
   // so a trade can help both teams, or neither.
   const wash = (s) => Math.abs(s.delta) < 0.5 * s.weeks;
-  if (wash(a) && wash(b)) return "A wash";
-  if (a.delta > 0 && b.delta > 0) return "Both teams get better";
-  if (a.delta < 0 && b.delta < 0) return "Both teams get worse";
+  if (wash(a) && wash(b)) return past ? "It would have been a wash" : "A wash";
+  if (a.delta > 0 && b.delta > 0) return `${both} better`;
+  if (a.delta < 0 && b.delta < 0) return `${both} worse`;
   const win = a.delta > b.delta ? a : b;
-  return `${ownerTag(win.abbrev)} wins this trade`;
+  return `${ownerTag(win.abbrev)} ${wins} this trade`;
 }
 
 function drawResult() {
@@ -260,7 +351,7 @@ function drawResult() {
   const sides = teams.map((t) => totals(R.rows, t));
   const multi = sides[0].weeks > 1;
 
-  el("verdict").innerHTML = verdict(sides);
+  el("verdict").innerHTML = verdict(sides, R.actual);
 
   el("warn").innerHTML = [
     ...R.warnings.map((w) => `<p><span class="badge warn">ESPN</span> ${esc(w[0].toUpperCase() + w.slice(1))}.</p>`),
@@ -271,20 +362,27 @@ function drawResult() {
   ].join("");
   el("warn").className = "trade-notes";
 
+  const kind = R.actual ? "actual" : "projected";
   el("tiles").innerHTML = sides.map((s) => {
     const n = multi
       ? `${fmt.pts(s.before / s.weeks)} → ${fmt.pts(s.after / s.weeks)} a week · better in ${s.better} of ${s.weeks}`
-      : `${fmt.pts(s.before)} → ${fmt.pts(s.after)} projected`;
+      : `${fmt.pts(s.before)} → ${fmt.pts(s.after)} ${kind}`;
+    // Only worth a line when the baseline is on and it did something: a team
+    // leaning on the waiver wire before and not after is what a trade that
+    // fills a hole looks like, and the count says so in plain numbers.
+    const waiver = R.baseline > 0 && (s.waiverBefore || s.waiverAfter)
+      ? `<div class="n waiver">waiver starts ${s.waiverBefore} → ${s.waiverAfter}</div>` : "";
     return `<div class="tile trade-tile" style="--owner:${ownerColor(s.abbrev)}">` +
-      `<div class="k">${ownerTag(s.abbrev)} · ${span}</div>` +
+      `<div class="k">${ownerTag(s.abbrev)} · ${span}${R.actual ? " · actual" : ""}</div>` +
       `<div class="v ${tone(s.delta)}">${signed(s.delta)}</div>` +
-      `<div class="n">${n}</div></div>`;
+      `<div class="n">${n}</div>${waiver}</div>`;
   }).join("");
 
   el("weekly-card").hidden = !multi;
   if (multi) S.chart ? S.chart.redraw() : (S.chart = responsive(el("weekly"), drawWeekly));
 
   drawDetail(R, teams);
+  el("method").innerHTML = methodNote(R);
 
   drawSummary();
 }
@@ -298,7 +396,10 @@ function drawResult() {
 function drawDetail(R, teams) {
   const byWeek = d3.group(R.rows, (d) => d.scoringPeriodId, (d) => d.abbrev);
   const weeks = [...byWeek.keys()].sort((a, b) => a - b);
-  const names = (s) => esc(s ?? "");
+  // a stand-in keeps its name but loses fflr's suffix for a quieter tag
+  const names = (s) => (s ?? "").split(", ").map((n) => n.endsWith(STANDIN)
+    ? `<span class="standin" title="Replacement-level stand-in from the waiver wire">${esc(n.slice(0, -STANDIN.length))}<em>waiver</em></span>`
+    : esc(n)).join(", ");
 
   const lineup = (d) => {
     if (!d?.startersIn && !d?.startersOut) return '<span class="dim">no change</span>';
@@ -326,6 +427,28 @@ function drawDetail(R, teams) {
     "</tbody>";
 }
 
+/** The fine print, for the settings this result was actually scored with --
+ *  which needn't be the ones on screen, if they've been changed since. */
+function methodNote(R) {
+  const b = R.baseline;
+  const points = R.actual
+    ? "the points each player actually scored, with each roster as it stood that week"
+    : "ESPN&rsquo;s own weekly projections";
+  const base = b > 0
+    ? ` Every lineup, before and after, may also start one stand-in per position: the ${["", "best", "second-best", "third-best"][b]} ` +
+      "available player that week, from today&rsquo;s most-rostered free agents and waivers " +
+      "(marked <em class=\"standin-key\">waiver</em> in the table). A stand-in is on both sides of the comparison, " +
+      "so it only matters where a roster would otherwise start someone worse &mdash; a lone QB on bye, a hurt kicker. " +
+      "Today&rsquo;s waiver wire is a guess at later weeks&rsquo;, not a forecast, and the roster spot a pickup costs is ignored."
+    : " Only rostered players count, so a slot nobody on the roster can fill that week scores 0.";
+  const caveat = R.actual
+    ? " Hindsight flatters the waiver baseline: it picks whichever free agent happened to score best."
+    : " Projections weeks out are rougher than this week&rsquo;s.";
+  return `Scored by <a href="https://github.com/k5cents/fflr">fflr</a>&rsquo;s <code>evaluate_trade()</code>: ` +
+    `for each week, both teams&rsquo; best legal starting lineup under this league&rsquo;s roster settings, from ${points}, ` +
+    `with and without the trade. Points, not wins.${base}${caveat}`;
+}
+
 /** Each side's change in projected starting points, week by week. Bars rather
  *  than lines: the weeks are separate lineups, not a trend, and a bye week is
  *  one bar standing apart from its neighbours, which a line would smooth over. */
@@ -340,7 +463,7 @@ function drawWeekly(width, t) {
     marginBottom: 36,
     fx: { label: "Week", axis: "bottom", padding: 0.18 },
     x: { domain: teams, axis: null, paddingInner: 0.08 },
-    y: { label: "Δ projected pts", grid: true, tickFormat: (d) => (d ? d3.format("+")(d) : "0") },
+    y: { label: `Δ ${R.actual ? "actual" : "projected"} pts`, grid: true, tickFormat: (d) => (d ? d3.format("+")(d) : "0") },
     color: { domain: teams, range: teams.map(ownerColor), legend: true },
     marks: [
       Plot.ruleY([0], { stroke: t.muted }),
@@ -382,11 +505,24 @@ async function init() {
   eyebrow(L);
   restore();
 
-  const spans = [{ value: "week", label: `Week ${L.week}` }];
+  // Only the spans that mean something this week: "next 4" is dropped when
+  // it would be the same weeks as "rest", and hindsight before week 2.
+  const spans = [{ value: "week", label: `Week ${L.week}`, help: "This week's projections" }];
+  if (L.restThrough > L.week + 3) {
+    spans.push({ value: "next4", label: "Next 4", help: `Weeks ${L.week}–${L.week + 3}` });
+  }
   if (L.restThrough > L.week) {
-    spans.push({ value: "rest", label: `Rest of season`, help: `Weeks ${L.week}–${L.restThrough}, each scored separately` });
-  } else S.span = "week";
-  segmented(el("span"), spans, (v) => { S.span = v; drawSummary(); syncURL(); }, S.span);
+    spans.push({ value: "rest", label: "Rest of season", help: `Weeks ${L.week}–${L.restThrough}, each scored separately` });
+  }
+  if (L.week > 1) {
+    spans.push({ value: "played", label: "Hindsight",
+                 help: `Actual points, ${spanLabel("played")}, as if the trade had been made before them` });
+  }
+  if (!spans.some((s) => s.value === S.span)) S.span = spans.some((s) => s.value === "rest") ? "rest" : "week";
+  segmented(el("span"), spans, (v) => { S.span = v; onSetting(); }, S.span);
+  segmented(el("baseline"), BASELINES, (v) => { S.baseline = v; onSetting(); }, S.baseline);
+  lockBaseline();
+  settingsNote();
 
   for (const side of ["give", "receive"]) {
     el(`team-${side}`).addEventListener("click", (e) => {
