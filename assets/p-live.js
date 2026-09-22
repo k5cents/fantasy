@@ -383,6 +383,10 @@ function projected(scores, status) {
         help: "Wins first, total points breaking the tie",
         cell: (r) => r.seed },
       { key: "abbrev", label: "Manager", asc: true, cell: (r) => ownerTag(r.abbrev) },
+      { key: "proj", label: "Proj", num: true,
+        help: "This week's projected total, points already banked included. " +
+              "Once a roster is finished it is simply the score",
+        cell: (r) => fmt.pts(r.proj) },
       { key: "h2h", label: "H2H", num: true,
         help: "This week's matchup, if both rosters score their projection",
         cell: (r) => mark(r.h2h) },
