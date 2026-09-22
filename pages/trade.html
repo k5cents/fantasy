@@ -1,0 +1,45 @@
+<!--meta
+title: Trade — GAA
+desc: Score a GAA trade against the league's real rosters and lineup rules — both sides' best lineups, before and after, week by week.
+script: p-trade.js
+-->
+<div class="page-head">
+  <div class="eyebrow" id="eyebrow">Trade machine</div>
+  <h1>Trade</h1>
+</div>
+
+<div class="sticky-bar trade-bar">
+  <div class="trade-summary" id="summary"></div>
+  <div class="trade-actions">
+    <div id="span"></div>
+    <button type="button" class="btn" id="go" disabled>Evaluate</button>
+  </div>
+</div>
+
+<section class="trade-pick">
+  <div class="card trade-side">
+    <div class="trade-head"><span class="k">You</span><div class="owner-pick" id="team-give" role="radiogroup" aria-label="Your team"></div></div>
+    <div class="roster" id="roster-give"><p class="loading">Loading rosters…</p></div>
+  </div>
+  <div class="card trade-side">
+    <div class="trade-head"><span class="k">Trading with</span><div class="owner-pick" id="team-receive" role="radiogroup" aria-label="Trade partner"></div></div>
+    <div class="roster" id="roster-receive"></div>
+  </div>
+</section>
+
+<section id="result" hidden>
+  <h2 id="verdict"></h2>
+  <div id="warn"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="card" id="weekly-card"><div class="chart" id="weekly"></div></div>
+  <div class="card"><div class="table-wrap"><table id="detail"></table></div></div>
+  <p class="trade-note">
+    Scored by <a href="https://github.com/k5cents/fflr">fflr</a>&rsquo;s
+    <code>evaluate_trade()</code>: for each week, both teams&rsquo; best legal
+    starting lineup under this league&rsquo;s roster settings, from ESPN&rsquo;s
+    own weekly projections, with and without the trade. These are projected
+    points, not results, and not wins. It knows nothing about who you&rsquo;d
+    pick up with a freed roster spot, and projections weeks out are rougher
+    than this week&rsquo;s.
+  </p>
+</section>

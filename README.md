@@ -11,12 +11,18 @@ Nothing is rendered on the Pi, and the site never needs rebuilding to show new
 numbers — current-season data is fetched at view time from `/data/`, which a
 small R container rewrites on a schedule.
 
+The one exception is `/trade/`: a trade can't be precomputed, so a second
+container built from the same image runs `fflr::evaluate_trade()` on request
+behind `/api/`.
+
 ```
 fantasy.k5cents.com → Cloudflare (grey cloud) → Caddy (k5hub) → k5aux.lan:8770
                                                                    │
                                                           ~/services/gaa/
                                                            ├─ site/   ← rsynced _site/
                                                            └─ data/   ← written by gaa-data
+
+gaa-web (Caddy :8770) ── /api/* ──→ gaa-trade:8771   (compose network only)
 ```
 
 ## Data
@@ -66,6 +72,7 @@ deploy/             compose.yml, Caddyfile, DNS notes
 
 ```
 make serve      # build and preview at localhost:8899
+make trade      # the same, plus the trade API, at localhost:8898
 make history    # re-bake the archive after updating the k5 package
 make deploy     # push config and site to k5aux
 make logs       # tail the containers

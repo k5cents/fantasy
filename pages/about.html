@@ -96,6 +96,21 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
 </section>
 
 <section>
+  <h2>Trades</h2>
+  <p>
+    The <a href="/trade/">trade page</a> is the one thing here worked out when
+    you ask rather than ahead of time. It runs fflr&rsquo;s
+    <code>evaluate_trade()</code> against the league as it stands: for each
+    week, it builds both teams&rsquo; best legal lineup from ESPN&rsquo;s own
+    projections under this league&rsquo;s roster rules, with and without the
+    trade, and reports the difference. That makes it a measure of projected
+    starting points, not of player value in the abstract &mdash; a great
+    backup who would never start for you is worth nothing to you here, which
+    is the point.
+  </p>
+</section>
+
+<section>
   <h2>What isn&rsquo;t here</h2>
   <p>
     Last place &mdash; &ldquo;The Griz&rdquo; &mdash; isn&rsquo;t listed.
@@ -109,7 +124,8 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
   <h2>Built with</h2>
   <p>
     R for the data, <a href="https://observablehq.com/plot/">Observable Plot</a>
-    for the charts, and a static page served from a Raspberry Pi. No trackers,
+    for the charts, and a static page served from a Raspberry Pi &mdash; plus
+    one small R server for trades. No trackers,
     no cookies, no CDN &mdash; fonts and libraries are served from this domain.
   </p>
 </section>

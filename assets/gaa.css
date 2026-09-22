@@ -444,3 +444,98 @@ th.sorted { color: var(--accent); }
 /* Plot's continuous colour legend sits above the chart in its own figure */
 .chart figure { margin: 0; }
 .chart figure > div { color: var(--muted); font-size: .75rem; }
+
+/* sortableTable's `left` columns: prose, not figures */
+th.txt, td.txt { text-align: left; }
+th.txt .sort-arrow { margin-right: 0; }
+
+/* ── trade ──────────────────────────────────────────────────────────────── */
+
+.btn {
+  font: inherit; font-size: .85rem; font-weight: 700; letter-spacing: .01em;
+  color: var(--bg); background: var(--accent);
+  border: 0; border-radius: 8px; padding: .45rem 1.1rem;
+  cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:disabled { background: var(--raised); color: var(--dim); cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.trade-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.25rem;
+  margin: -.6rem 0 1rem; border-bottom: 1px solid var(--border);
+}
+.trade-bar .seg { margin-bottom: 0; }
+.trade-summary { flex: 1 1 22rem; font-size: .88rem; color: var(--muted); line-height: 1.5; }
+.trade-summary b { color: var(--fg); font-weight: 600; }
+.trade-summary .dim { color: var(--dim); }
+.trade-summary .swap { color: var(--accent); margin: 0 .6rem; font-weight: 700; }
+.trade-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
+
+.trade-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.trade-pick .card + .card { margin-top: 0; }
+.trade-head { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1rem; }
+.trade-head .k { font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+
+/* owner chips as a radio group: the chip's colour bar is the identity, the
+   fill only says which one is picked */
+.owner-pick { display: flex; flex-wrap: wrap; gap: .35rem; }
+.owner-pick button {
+  font-size: .78rem; line-height: 1.4; color: var(--muted); cursor: pointer;
+  background: var(--raised); border: 1px solid var(--border);
+  border-radius: 6px; padding: .25rem .55rem .25rem .45rem;
+  transition: color .12s, background .12s, border-color .12s;
+}
+.owner-pick button:hover:not(:disabled) { color: var(--fg); border-color: var(--owner); }
+.owner-pick button[aria-checked="true"] {
+  color: var(--fg); border-color: var(--owner);
+  background: color-mix(in srgb, var(--owner) 18%, var(--surface));
+}
+.owner-pick button:disabled { opacity: .3; cursor: default; }
+.owner-pick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.roster-head, .pl {
+  display: grid; grid-template-columns: 1rem 2.4rem minmax(0, 1fr) 3rem;
+  gap: .6rem; align-items: center; padding: .38rem .4rem;
+}
+.roster-head {
+  font-size: .62rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--dim); border-bottom: 1px solid var(--border); padding-top: 0;
+}
+.roster-head .num { text-align: right; }
+.pl { border-bottom: 1px solid var(--border-lo); cursor: pointer; font-size: .88rem; }
+.pl:last-child { border-bottom: 0; }
+.pl:hover { background: var(--raised); }
+.pl:has(input:checked) { background: color-mix(in srgb, var(--owner) 15%, transparent); }
+.pl input { accent-color: var(--owner); width: 1rem; height: 1rem; margin: 0; cursor: pointer; }
+.pl-pos { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.pl-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-meta { font-family: var(--mono); font-size: .72rem; color: var(--dim); margin-left: .5rem; }
+.pl-inj { font-family: var(--mono); font-size: .68rem; font-weight: 700; color: var(--neg); margin-left: .4rem; }
+.pl-proj { text-align: right; color: var(--muted); font-size: .85rem; }
+.pl.ir { opacity: .55; }
+
+#result { margin-top: 2.5rem; }
+#result h2 .owner { font-family: var(--display); font-size: 1em; font-weight: 700; }
+#result > .tiles { margin-bottom: 1rem; }
+#result.busy > :not(h2) { opacity: .45; transition: opacity .2s; }
+#result.stale > :not(h2) { opacity: .45; }
+#result.stale h2::after {
+  content: "out of date — evaluate again"; margin-left: .75rem;
+  font-family: var(--body); font-size: .75rem; font-weight: 500; letter-spacing: 0; color: var(--dim);
+}
+.trade-tile { border-left: 4px solid var(--owner); }
+.trade-tile .k { text-transform: none; letter-spacing: .02em; }
+#result .pos { color: var(--pos); }
+#result .neg { color: var(--neg); }
+.trade-notes { font-size: .85rem; color: var(--muted); margin-bottom: 1rem; }
+.trade-notes:empty { display: none; }
+.trade-notes p + p { margin-top: .4rem; }
+.trade-notes b { color: var(--fg); font-weight: 600; }
+td .wrap { display: inline-block; white-space: normal; min-width: 10rem; max-width: 18rem; }
+.trade-note { color: var(--muted); font-size: .83rem; max-width: var(--prose); margin-top: 1rem; }
+
+@media (max-width: 760px) {
+  .trade-pick { grid-template-columns: 1fr; }
+  .trade-actions { margin-left: 0; width: 100%; justify-content: space-between; }
+}

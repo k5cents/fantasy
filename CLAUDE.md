@@ -18,7 +18,7 @@ assets/app.js      shared runtime, imported by every page script
 assets/p-*.js      one module per page
 static/            copied verbatim to the site root: fonts/, lib/, archive/
 data/              current-season JSON (gitignored; the Pi's copy is live)
-updater/           the R container that writes /data/
+updater/           the R image: update.R writes /data/, trade.R serves /api/
 R/build-site.R     pages + shell -> _site/   (base R, no toolchain)
 R/bake-*.R         k5 package / raw snapshots -> static/archive/*.json
 raw/espn/          verbatim ESPN payloads, the player-level backup
@@ -30,6 +30,7 @@ deploy/            compose.yml, Caddyfile, DNS notes
 ```
 make render     # build _site/
 make serve      # render, then serve _site/ at :8899
+make trade      # render, then serve _site/ AND /api/ at :8898 (needs fflr)
 make site       # render and rsync _site/ to k5aux
 make config     # push updater + compose/Caddy config, rebuild the stack
 make deploy     # config + site
@@ -37,12 +38,15 @@ make history    # re-bake static/archive/*.json (Mac only, needs the k5 package)
 ```
 
 Preview with the `gaa` config in `.claude/launch.json` (serves `_site/` on
-8899) rather than a dev server from Bash.
+8899) rather than a dev server from Bash; `gaa-trade` (8898) is the one that
+can preview `/trade/`, since it also serves the API.
 
 ## Data
 
 Two tiers. **`/archive/`** is baked and immutable: seasons 2015–2025.
-**`/data/`** is the season in progress, rewritten by the updater. `app.js`'s
+**`/data/`** is the season in progress, rewritten by the updater. **`/api/`** is
+the exception to "nothing computed at view time": `/trade/` asks the
+`gaa-trade` container (`updater/trade.R`) to run `fflr::evaluate_trade()`. `app.js`'s
 `loadHistory()`, `loadLineups()` and `loadPositions()` concatenate the two, so
 all-time pages are current the Monday a week ends rather than the next summer.
 
@@ -148,7 +152,8 @@ one, and it has already run.
 
 ## Deploying and the updater
 
-**`make site` does not deploy the updater.** Anything under `updater/` needs
+**`make site` does not deploy the updater** -- or `trade.R`, which ships in the
+same image. Anything under `updater/` needs
 `make config` (or `make deploy`), or the Pi keeps running the old container and
 `/data/` silently keeps its old shape.
 
