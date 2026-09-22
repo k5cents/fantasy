@@ -10,15 +10,18 @@
 #
 #   GET /api/trade/rosters
 #       every roster in the league, owner abbrevs, this week's projections
-#   GET /api/trade/evaluate?team=KIER&give=1,2&receive=3&span=week|rest
-#       evaluate_trade() for `team`, with its warnings
+#   GET /api/trade/evaluate?team=KIER&give=1,2&receive=3&span=..&baseline=..
+#       evaluate_trade() for `team`, with its warnings. `span` is week, next4,
+#       rest, or played (actual points for the weeks already in the books);
+#       `baseline` is the waiver stand-in's rank, 0 for rosters only.
 #
 # httpuv rather than plumber: two GET routes don't need a framework, and
 # plumber would pull in ~30 packages for the Pi to install. httpuv is already a
 # dependency of half of CRAN and has arm64 binaries on PPM.
 #
-# Single-threaded: a rest-of-season evaluation (one ESPN request per week,
-# ~5 s on the Mac) blocks every other request while it runs. For a ten-person
+# Single-threaded: a rest-of-season evaluation (one ESPN request per week plus
+# one per position for the waiver pool, ~7.5 s on the Mac and roughly twice
+# that on the Pi) blocks every other request while it runs. For a ten-person
 # league that is fine, and the cache below means a second look at the same
 # trade is instant.
 #
@@ -139,13 +142,42 @@ team_id <- function(abbrev, season) {
   id
 }
 
+#' The weeks each span covers. Resolved here rather than in the page so the
+#' page never has to know where the regular season ends -- `restThrough` comes
+#' from the same `fflr:::last_regular_week()` evaluate_trade("rest") uses.
+#'
+#' "played" is hindsight: actual points for the weeks before the one in play,
+#' with each week's rosters as they stood then. It fails, with fflr's own
+#' message, for any player who wasn't on the same roster in every one of those
+#' weeks -- a hypothetical can't be scored from a lineup that never existed.
+span_weeks <- function(span, now) {
+  end <- league_settings(now$season)$restThrough
+  switch(span,
+    week   = now$week,
+    next4  = seq(now$week, max(now$week, min(now$week + 3L, end))),
+    rest   = "rest",
+    played = if (now$week > 1L) seq_len(now$week - 1L) else
+      stop("no weeks have been played yet", call. = FALSE)
+  )
+}
+
 #' The trade, scored. Warnings (a passed trade deadline, most likely) are
 #' collected and returned beside the rows rather than printed to a log nobody
 #' reads -- they change what the numbers mean, so they belong on the page.
-evaluate <- function(team, give, receive, span) {
+#'
+#' `baseline` is evaluate_trade()'s waiver stand-in: 0 scores the rosters
+#' alone (fflr's behaviour before 2026-09-22), n lets every lineup, before and
+#' after, start the nth-best available player at each position. Without one a
+#' lone QB's bye week scored 0 and any trade filling it looked like a steal.
+evaluate <- function(team, give, receive, span, baseline) {
   now <- league_now()
   tid <- team_id(team, now$season)
-  key <- paste("eval", now$season, tid, span,
+  # Hindsight scores actual points, and so would the stand-in: the "best
+  # available player" becomes whichever free agent happened to have a big
+  # week, i.e. perfect foresight. Tried 2026-09-22: it started 9 stand-ins per
+  # team across two weeks and zeroed every trade. Rosters only, then.
+  if (span == "played") baseline <- 0L
+  key <- paste("eval", now$season, tid, span, baseline,
                paste(sort(give), collapse = ","), paste(sort(receive), collapse = ","))
   hit <- cache[[key]]
   if (is.null(hit) && !rate_ok()) {
@@ -155,13 +187,18 @@ evaluate <- function(team, give, receive, span) {
     )))
   }
   cached(key, 300, function() {
+    weeks <- span_weeks(span, now)
     warns <- character()
     rows <- withCallingHandlers(
       evaluate_trade(
         teamId = tid, give = give, receive = receive,
-        # "week" is passed as a number rather than left to the default, which
-        # would spend a live ffl_info() request working out what week it is
-        scoringPeriodId = if (span == "rest") "rest" else now$week
+        seasonId = now$season,
+        # weeks are always passed rather than left to the default, which would
+        # spend a live ffl_info() request working out what week it is
+        scoringPeriodId = weeks,
+        useScore = if (span == "played") "actualScore" else "projectedScore",
+        replacement = baseline > 0L,
+        replacementRank = max(baseline, 1L)
       ),
       warning = function(w) {
         warns <<- c(warns, conditionMessage(w))
@@ -175,8 +212,9 @@ evaluate <- function(team, give, receive, span) {
     rows <- gaa_join(rows)
     rownames(rows) <- NULL
     list(
-      season = now$season, span = span, team = team,
+      season = now$season, span = span, baseline = baseline, team = team,
       partner = setdiff(unique(rows$abbrev), team)[1],
+      actual = span == "played",
       # I(): auto_unbox would turn a lone warning into a bare string
       warnings = I(warns),
       rows = rows
@@ -241,8 +279,12 @@ route <- function(req) {
       return(bad(sprintf("at most %d players a side", MAX_SIDE)))
     }
     span <- q$span %||% "week"
-    if (!span %in% c("week", "rest")) return(bad("`span` is week or rest"))
-    return(json(200L, evaluate(team, give, receive, span)))
+    if (!span %in% c("week", "next4", "rest", "played")) {
+      return(bad("`span` is week, next4, rest or played"))
+    }
+    baseline <- q$baseline %||% "1"
+    if (!baseline %in% c("0", "1", "2", "3")) return(bad("`baseline` is 0 to 3"))
+    return(json(200L, evaluate(team, give, receive, span, as.integer(baseline))))
   }
 
   json(404L, list(error = "not found"))

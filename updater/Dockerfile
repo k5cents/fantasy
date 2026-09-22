@@ -26,9 +26,10 @@ RUN apt-get update \
 # matters -- an unpinned master would let a rebuild pick up a breaking change
 # mid-season.
 #
-# 0a36133 is fflr 2026.0.2, the first with evaluate_trade(), which trade.R serves.
+# 87e32b8 is fflr 2026.0.2 plus evaluate_trade()'s `seasonId` and its
+# replacement-level baseline, both of which trade.R passes.
 # httpuv is trade.R's server; the updater never loads it.
-ARG FFLR_REF=0a3613312f7c39c050edb1aabf47b86711dabe41
+ARG FFLR_REF=87e32b81875a9f8c988f583f8d00aa110e05024b
 RUN install2.r --error --skipinstalled httr jsonlite tibble remotes httpuv \
  && FFLR_REF="$FFLR_REF" R -e "remotes::install_github(paste0('k5cents/fflr@', Sys.getenv('FFLR_REF')), upgrade = 'never')" \
  && rm -rf /tmp/downloaded_packages
