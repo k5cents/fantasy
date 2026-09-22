@@ -39,7 +39,8 @@ It writes nothing and mounts nothing. Rosters and evaluations are cached for
 five minutes in-process; cache misses are capped at 30 per ten minutes, since
 each one costs ESPN a request per week scored. It is single-threaded, so a
 rest-of-season evaluation holds up any other request behind it: ~12 s on the Pi before the waiver baseline,
-~7.5 s on the Mac with it (the Pi's time with it is still to be measured).
+15 s on the Pi with it (measured 2026-09-22; ~7.5 s on the Mac). A
+single week is ~2.5 s, hindsight ~3 s.
 `fflr`'s own errors -- a player no longer on the roster -- come back as a 422
 with the message intact, for the page to explain.
 
