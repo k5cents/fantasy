@@ -221,8 +221,21 @@ pass <- function() {
   }
 
   if (mode != "offseason" && (ONCE || due(state, "weekly", 24 * 3600))) {
-    refresh(OUT, "schedule.json",
-            \() throttled(\() tidy_schedule(seasonId = state$season)))
+    # tidy_schedule()'s `opponent` is ESPN's own label for the other team
+    # (COMP, AGUS), and gaa_join() only rewrites a row's own `abbrev` -- so
+    # until 2026-09-29 this file named opponents in a vocabulary nothing else
+    # on the site uses, and rivalry pages missed their next meeting whenever
+    # it was looked up from the far side. Pair the two rows of each matchup
+    # after the join instead, as lineups.json does.
+    refresh(OUT, "schedule.json", \() {
+      d <- gaa_join(throttled(\() tidy_schedule(seasonId = state$season)))
+      k <- paste(d$matchupPeriodId, d$matchupId)
+      d$opponent <- vapply(seq_len(nrow(d)), \(i) {
+        j <- which(k == k[i] & d$teamId != d$teamId[i])
+        if (length(j)) d$abbrev[j[1]] else NA_character_
+      }, character(1))
+      d
+    }, join = FALSE)
   }
 
   # Once every starter is done the 60-second cadence buys nothing. Recomputed
