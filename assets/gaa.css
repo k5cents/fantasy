@@ -575,3 +575,18 @@ em.standin-key { margin-left: 0; }
   .trade-pick { grid-template-columns: 1fr; }
   .trade-actions { margin-left: 0; width: 100%; justify-content: space-between; }
 }
+
+/* ── schedule ───────────────────────────────────────────────────────────── */
+
+.sched-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.sched-bar .seg { margin-bottom: 0; }
+.pick-label { font-size: .8rem; color: var(--muted); }
+/* the same control as the season picker on History, which styles it inline */
+.pick {
+  background: var(--raised); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 6px; padding: .35rem .6rem; font-family: inherit; font-size: .85rem;
+}
+.card-note { color: var(--muted); font-size: .8rem; max-width: var(--prose); margin: 0 0 .75rem; }
+#median-note { margin: .25rem 0 1.5rem; }
+#swap-table .dim, #alltime .dim { color: var(--dim); }
+#swap-table .owner, #alltime .owner { margin-left: .2rem; }
