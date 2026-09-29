@@ -559,15 +559,9 @@ export function positionSummary(rows, pos) {
   };
 }
 
-/** Mark the current page in the nav without hand-editing each file. */
-export function markNav() {
-  const here = location.pathname.replace(/index\.html$/, "").replace(/\/$/, "") || "/";
-  document.querySelectorAll(".nav a").forEach((a) => {
-    const href = new URL(a.href).pathname.replace(/index\.html$/, "").replace(/\/$/, "") || "/";
-    if (href === here) a.setAttribute("aria-current", "page");
-  });
-}
-markNav();
+/* The current page and section are marked in the nav by R/build-site.R, which
+   knows every page's path when it writes it. (This file used to do it at
+   load, which left the nav unmarked on a page whose script failed.) */
 
 /** Keep `--masthead-h` in sync with the masthead's real height, so a sticky
  *  element pinned below it (`top: var(--masthead-h)`) never ends up under it.

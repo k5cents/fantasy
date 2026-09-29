@@ -22,24 +22,14 @@
     <!-- filled by app.js from /data/status.json; stays hidden if the feed is
          unreachable, since a blank clock is better than a wrong one -->
     <div class="stamp" id="stamp" hidden></div>
-    <nav class="nav">
-      <a href="/">Home</a>
-      <a href="/live/">Live</a>
-      <a href="/standings/">Standings</a>
-      <a href="/season/">Season</a>
-      <a href="/history/">History</a>
-      <a href="/records/">Records</a>
-      <a href="/managers/">Managers</a>
-      <a href="/coaching/">Coaching</a>
-      <a href="/positions/">Positions</a>
-      <a href="/trade/">Trade</a>
-      <!-- About lives in the footer ("how this works"): it gave its nav slot to
-           Trade, which is within a pixel of its width, so every breakpoint in
-           gaa.css measured against ten links still holds. An eleventh link
-           needs 1186px and wraps at the 1180px page max. -->
+    <!-- sections from `nav` in R/build-site.R, current one marked at build;
+         About lives in the footer ("how this works") -->
+    <nav class="nav" aria-label="Sections">
+      {{NAV}}
     </nav>
   </div>
 </header>
+{{SUBNAV}}
 
 <main>
 {{BODY}}

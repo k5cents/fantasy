@@ -88,6 +88,13 @@ script: p-live.js
 `each: owner` or `each: pair` builds one copy per manager (`/manager/KIER/`) or
 per pair (`/rivalry/BILL-KIER/`); `index:` sets where the bare path redirects.
 
+A page is in the nav only once it is listed in `nav` in `R/build-site.R`:
+four sections in the masthead (Live, Season, Rosters, History), each
+section's pages as tabs underneath. Add a new page as a tab in a section
+rather than as a fifth section -- the masthead's breakpoints in `gaa.css`
+are measured for four. The build marks the current section and tab, and
+stops if `nav` lists a page with no file.
+
 `assets/app.js` is the shared runtime — check it before writing anything new:
 
 - data — `loadJSON`, `loadHistory`, `loadLineups`, `loadPositions`

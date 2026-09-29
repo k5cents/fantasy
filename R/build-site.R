@@ -73,7 +73,77 @@ owners <- local({
   sort(unique(sub('"abbrev":"([A-Z]+)"', "\\1", m)))
 })
 
+# ── navigation ──────────────────────────────────────────────────────────────
+# Sections in the masthead, each section's pages as tabs in a row beneath it.
+# Until 2026-09-29 the masthead was one flat list of ten links, and gaa.css
+# carried four breakpoints measured to the pixel to fit exactly ten: an
+# eleventh page (Schedule) wrapped it at the 1180px page max, and on a phone
+# the list already wrapped to three rows of sticky header -- 145px of an 812px
+# screen. Four sections fit one row at every width, and a new page is a new
+# tab, not a layout change.
+#
+# A page is listed here or it is reachable only by links. The first page is
+# where the section's own link goes. `also` claims paths by prefix -- the
+# per-owner and per-pair pages -- for the section without giving them a tab.
+# Tab labels needn't match page names: /season/ and /history/ would otherwise
+# sit in sections of the same name.
+nav <- list(
+  list(label = "Live", pages = c(Live = "/live/")),
+  list(label = "Season",
+       pages = c(Standings = "/standings/", Scores = "/season/", Schedule = "/schedule/")),
+  list(label = "Rosters",
+       pages = c(Coaching = "/coaching/", Positions = "/positions/", Trade = "/trade/")),
+  list(label = "History",
+       pages = c(Seasons = "/history/", Records = "/records/", Managers = "/managers/"),
+       also = c("/manager/", "/rivalry/"))
+)
+
+section_of <- function(path) {
+  for (s in nav) {
+    if (path %in% s$pages || any(startsWith(path, s$also %||% character()))) return(s)
+  }
+  NULL
+}
+
+# Marked at build time rather than by script, so it is right before app.js
+# loads and on a page whose script fails. The section link is "true" (the
+# current one of a set), the tab "page"; a manager page is in History without
+# being any of its tabs, so it marks the section only.
+link <- function(label, href, current) {
+  sprintf('<a href="%s"%s>%s</a>', href,
+          if (is.null(current)) "" else sprintf(' aria-current="%s"', current), label)
+}
+
+render_nav <- function(path) {
+  here <- section_of(path)
+  top <- vapply(nav, function(s) {
+    cur <- if (!identical(s$label, here$label)) NULL
+           else if (length(s$pages) == 1L) "page" else "true"
+    link(s$label, s$pages[[1]], cur)
+  }, "")
+  sub <- if (!is.null(here) && length(here$pages) > 1L) {
+    tabs <- vapply(seq_along(here$pages), function(i) {
+      link(names(here$pages)[i], here$pages[[i]], if (here$pages[[i]] == path) "page" else NULL)
+    }, "")
+    sprintf('<nav class="subnav" aria-label="%s"><div class="subnav-inner">%s</div></nav>',
+            here$label, paste(tabs, collapse = ""))
+  } else ""
+  list(top = paste(top, collapse = "\n      "), sub = sub)
+}
+
+# a listed page with no file behind it is a dead tab on every page of the site
+local({
+  have <- sub("\\.html$", "", list.files(file.path(root, "pages"), pattern = "\\.html$"))
+  listed <- sub("^/(.*)/$", "\\1", unlist(lapply(nav, `[[`, "pages")))
+  missing <- setdiff(listed, have)
+  if (length(missing)) stop("nav lists pages that don't exist: ", paste(missing, collapse = ", "))
+})
+
 render_page <- function(parsed, dest) {
+  # the URL path this file is served at: /standings/, /manager/KIER/, /
+  path <- sub("index\\.html$", "", substring(dest, nchar(out) + 1L))
+  navs <- render_nav(path)
+
   scripts <- if (nzchar(parsed$meta$script)) {
     sprintf('<script type="module" src="/assets/%s?v=%s"></script>',
             parsed$meta$script, ver)
@@ -86,6 +156,8 @@ render_page <- function(parsed, dest) {
   html <- gsub("{{DESC}}", parsed$meta$desc, html, fixed = TRUE)
   html <- gsub("{{VER}}", ver, html, fixed = TRUE)
   html <- gsub("{{SCRIPTS}}", scripts, html, fixed = TRUE)
+  html <- gsub("{{NAV}}", navs$top, html, fixed = TRUE)
+  html <- gsub("{{SUBNAV}}", navs$sub, html, fixed = TRUE)
   # BODY last: page content may legitimately contain other braces
   html <- sub("{{BODY}}", parsed$body, html, fixed = TRUE)
 

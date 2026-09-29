@@ -134,7 +134,29 @@ body {
   transition: color .12s, background .12s;
 }
 .nav a:hover { color: var(--fg); background: var(--raised); }
-.nav a[aria-current="page"] { color: var(--accent); background: var(--accent-lo); }
+/* "page" on Live, which is a section of one; "true" on the others' */
+.nav a[aria-current] { color: var(--accent); background: var(--accent-lo); }
+
+/* The current section's pages, as tabs under the masthead. Not sticky: the
+   masthead stays one row, and --masthead-h (which the sticky toolbars pin
+   under) stays the masthead alone. One line at every width, scrolling
+   sideways rather than wrapping if a section ever outgrows a phone. */
+.subnav { border-bottom: 1px solid var(--border); }
+.subnav-inner {
+  max-width: var(--page); margin: 0 auto; padding: 0 1.25rem;
+  display: flex; gap: .25rem;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.subnav-inner::-webkit-scrollbar { display: none; }
+.subnav a {
+  font-size: .82rem; font-weight: 500; letter-spacing: .02em;
+  color: var(--muted); text-decoration: none; white-space: nowrap;
+  padding: .65rem .6rem .55rem;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color .12s, border-color .12s;
+}
+.subnav a:hover { color: var(--fg); }
+.subnav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
 
 /* The feed's clock. Sits between the wordmark and the nav, which puts it on
    the first row at every width: below 990px the nav drops to its own row and
@@ -349,34 +371,31 @@ footer {
 .rec-cell[data-tag]::before { display: none; }
 .rec-note { color: var(--muted); font-size: .83rem; max-width: var(--prose); margin-top: -1rem; }
 
-/* Wordmark, tagline, stamp and ten nav links need 1128px to share a row, so
-   below that the tagline goes: it has said the same thing since 2015, and the
-   stamp is the part that changes. (Measured, not guessed -- the nav alone is
-   732px at this font size.) */
-@media (max-width: 1140px) {
+/* The masthead's one row, measured 2026-09-29 with the stamp at its longest
+   ("updated 59m ago · next ~59m", 185px): wordmark and tagline 132, stamp
+   185, four sections 261, two 24px gaps, 20px padding each side -- 666px,
+   and a classic scrollbar takes 15 more, so the first step is at 700. Past
+   that it gives things up in order of what they're worth: the tagline
+   (it has said the same thing since 2015), then the countdown (the age is
+   the half worth keeping, and the title attribute has the exact time). The
+   reload link stays: it is how a page says its numbers are behind, and at
+   160px it fits wherever the stamp does -- 556px for the row, so the last
+   step is at 580 (at 561, with a scrollbar, the sections wrapped). */
+@media (max-width: 700px) {
   .wordmark .sub { display: none; }
 }
-
-/* Tighter still and the countdown goes too, leaving the age, which is the half
-   worth keeping; the title attribute still carries the exact time. Only in
-   this band -- under 990px the nav wraps to its own row below and the stamp
-   has all the room it wants again. */
-@media (min-width: 991px) and (max-width: 1070px) {
+@media (max-width: 600px) {
   .stamp-next { display: none; }
 }
-
-@media (max-width: 900px) {
-  .nav a { padding: .3rem .45rem; font-size: .78rem; }
-  .masthead-inner { gap: 1rem; }
-}
-
-/* Ten links, the wordmark and the stamp don't fit on one row below this, so
-   the nav takes its own row -- the same arrangement phones get. Was 820px
-   before the stamp joined the row; the stamp is worth more here than a
-   single-row header on a tablet. */
-@media (max-width: 990px) {
-  .masthead-inner { height: auto; min-height: 58px; padding: .6rem 1.25rem; flex-wrap: wrap; gap: .4rem 1rem; }
-  .nav { margin-left: 0; width: 100%; gap: 0; }
+/* Under 580px nothing that's left fits beside four sections, so a phone
+   gets two fixed rows: wordmark and stamp, then the sections as an even tab
+   bar across the width. Two rows by design, rather than the ten flat links
+   this replaced, which wrapped into three and kept 145px of an 812px screen
+   under a sticky header. */
+@media (max-width: 580px) {
+  .masthead-inner { height: auto; flex-wrap: wrap; padding: .55rem 1rem .4rem; gap: .35rem 1rem; }
+  .nav { margin-left: 0; width: 100%; gap: .25rem; }
+  .nav a { flex: 1; text-align: center; padding: .35rem .3rem; }
 }
 
 @media (max-width: 640px) {
@@ -388,9 +407,7 @@ footer {
   .rec-pair.single .rec-cell { grid-column: auto; }
   .rec-head { display: none; }
   .rec-cell[data-tag]::before { content: attr(data-tag); display: block; font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-bottom: .1rem; }
-  .masthead-inner { height: auto; min-height: 58px; padding: .6rem 1rem; flex-wrap: wrap; gap: .5rem 1rem; }
-  .nav { margin-left: 0; width: 100%; gap: 0; }
-  .nav a { padding: .3rem .5rem; font-size: .78rem; }
+  .subnav-inner { padding: 0 1rem; }
   .card { padding: .9rem; border-radius: 8px; }
   body { font-size: 14px; }
 }
