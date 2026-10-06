@@ -21,6 +21,8 @@ const S = {
   matchups: [],   // matchupId order, for the facet domain
   ranked: [],     // teams by projected total, for the median race
   sim: null,      // simulated finishes; null once there is nothing left to draw
+  players: null,  // players.json: this week's starters, for the simulation
+  model: null,    // /archive/projection-error.json
   started: false, // has anyone scored yet this week
   allFinal: false,
   week: null,
@@ -36,8 +38,10 @@ const cutOf = (n) => Math.floor(n / 2);
 
 /* ── shaping ─────────────────────────────────────────────────────────────── */
 
-function absorb(live) {
+function absorb(live, players, model) {
   if (!Array.isArray(live) || !live.length) return false;
+  S.players = players;
+  S.model = model;
 
   const rows = live.map((d, i) => {
     const scored = +d.totalPointsLive || 0;
@@ -266,37 +270,173 @@ function median(width, t) {
    FantasyCast puts on the scoreboard, fetched by the updater and reported
    here as given. The median half has no upstream equivalent -- ESPN has no
    concept of a probability for a game it doesn't know the league plays -- so
-   it is simulated: SIMS finishes, each roster's remaining points drawn from a
-   gamma with its projected remainder as the mean -- gamma rather than normal
-   because points can't go negative and the upside tail is the longer one --
-   SPREAD as the relative spread per starter still to come, which works out to a
-   shape of toPlay/SPREAD² whatever the projection itself happens to be.
-
-   SPREAD is a guess, not a calibration: /data/ has a history of final scores
-   but none of the projections they were measured against, so there is nothing
-   here to fit it to. 0.7 per starter puts a full ten-starter roster near 25
-   points of spread on a 110 projection, about what a season of scores shows --
-   enough to be worth a column, not enough to bet on.
+   it is simulated: SIMS finishes of the whole league, counted.
 
    The same simulation also produces a matchup probability, which is NOT shown
    while ESPN supplies one: it is the fallback for a live.json written by an
-   updater from before `winProb` was fetched, and it doubles as the only check
-   on SPREAD there is. Against ESPN's numbers on one mid-Sunday payload all ten
-   rosters landed within 5 points, mean 1.6 -- which is the real argument for
-   the median column, since it is drawn from the same simulation.
-
-   Two further honest caveats. `toPlay` counts starters whose game has yet to
-   KICK OFF, so from Sunday afternoon a roster with players mid-game reads zero
-   with points still to come; those fall back to a single chunk, the widest
-   this model gets, which errs toward uncertainty rather than away from it --
-   and by then the remainder is small enough that the absolute spread is too.
-   And rosters are drawn independently, though two managers starting the same
-   game's receivers really do move together; correcting that needs per-player
-   projections the updater doesn't publish. */
+   updater from before `winProb` was fetched. */
 
 const SIMS = 20000;
-const SPREAD = 0.7;
 const SEED = 0x6aa5;   // fixed, so identical data never reshuffles the numbers
+
+/* ── drawing a finish, player by player ──────────────────────────────────
+
+   Every starter with football left is drawn on his own, from how far players
+   like him have actually missed ESPN's number: /archive/projection-error.json
+   is every start in the league since 2018 -- about 11,000 -- as the quantiles
+   of (scored - projected), by position and by how much was projected
+   (R/bake-projection-error.R). Nothing here picks a distribution. The misses
+   are centred, so the middle of a roster's hump is the projection printed
+   beside it; what the archive supplies is the width and the shape, which is a
+   defence missing by 1.4x its projection where a quarterback misses by 0.4x.
+
+   Players in the same NFL game are drawn together. A quarterback and his
+   receiver beat their numbers on the same afternoons (+0.33), a defence does
+   it at the other quarterback's expense (-0.31), and that is what widens a
+   stacked roster and moves two managers' scores at once. The bake measures it
+   per pair of positions, for teammates and for opponents; here each game
+   becomes one correlated draw of normals, and a player's normal is read
+   straight off his bucket's quantiles, which were stored on a z grid for
+   exactly that. Different games are independent, and the archive says they
+   are: +0.000 across 37,000 pairs.
+
+   The one assumption left is a game in progress. The archive knows where a
+   player started and where he finished, nothing of the route, so a player with
+   the share `left` of his game to go keeps a Beta(k*left, k*(1-left)) slice of
+   a full-game draw: the mean ESPN itself uses (projection x share left), with
+   a spread that shrinks as sqrt(left) the way a steady trickle of points
+   would. `k` is how evenly his position's points arrive. It is the right kind
+   of guess and still a guess -- /data/log/ has been recording the afternoons
+   it could be checked against since 2026-10-05.
+
+   Returns null, for the roster-level fallback below, unless players.json
+   agrees with the scoreboard it is about to be added to: every roster's
+   projection x share left has to come within TOLERANCE of what live.json says
+   that roster has left. ESPN's own live projection is that same sum, so in
+   step they match to the second decimal, and out of step -- a stale file, a
+   lineup change between the two fetches, a clock the scoreboard never served
+   -- they don't. */
+
+const TOLERANCE = 2.5;
+
+function playerDraws(lcg) {
+  const model = S.model, players = S.players;
+  if (!model?.pos?.ALL || !Array.isArray(players) || !players.length) return null;
+
+  const index = new Map(S.rows.map((d, i) => [d.abbrev, i]));
+  const expect = new Float64Array(S.rows.length);
+  const live = [];
+  for (const p of players) {
+    const team = index.get(p.abbrev);
+    if (team === undefined || p.left == null) return null;
+    const proj = +p.proj || 0;
+    expect[team] += proj * p.left;
+    if (p.left > 0 && proj > 0) live.push({ ...p, team, proj });
+  }
+  const off = d3.max(S.rows, (d, i) => Math.abs(d.remaining - expect[i]));
+  if (off > TOLERANCE) {
+    console.info(`players.json is ${off.toFixed(1)} points out of step; simulating whole rosters`);
+    return null;
+  }
+
+  const z0 = model.z[0], dz = model.z[1] - model.z[0], top = model.z.length - 1;
+  const normal = d3.randomNormal.source(lcg)(0, 1);
+
+  for (const p of live) {
+    const fit = model.pos[p.pos] ?? model.pos.ALL;
+    const b = fit.buckets[d3.bisectRight(fit.cuts, p.proj)];
+    p.q = b.q;
+    /* A bucket's misses are in points, and the lowest bucket runs down to
+       players projected for almost nothing: handed a typical bucket-mate's
+       bad day, a receiver projected 2 would finish on minus 5. So below the
+       bucket's own average the misses scale down with the projection. Not
+       for a defence, whose spread is the same 7 points whatever it was
+       projected and whose scores really do go negative. */
+    p.scale = p.pos === "DST" ? 1 : Math.min(1, p.proj / b.proj);
+    p.share = p.left < 1
+      ? d3.randomBeta.source(lcg)(b.k * p.left, b.k * (1 - p.left)) : null;
+  }
+
+  /* One block per NFL game, each with the Cholesky factor of its players'
+     correlation matrix. The matrix is assembled pair by pair from separately
+     estimated numbers, which nothing guarantees is positive definite; when it
+     isn't, every correlation in the block is eased toward zero until it is. */
+  const rho = (a, b) => {
+    const key = a.pos <= b.pos ? `${a.pos}|${b.pos}` : `${b.pos}|${a.pos}`;
+    return (a.proTeam === b.proTeam ? model.rho?.team : model.rho?.opp)?.[key] ?? 0;
+  };
+  const blocks = d3.groups(live, (p) => p.gameId ?? `solo-${p.playerId}`).map(([, ps]) => {
+    const m = ps.length;
+    for (let ease = 1; ; ease *= 0.9) {
+      const L = cholesky(m, (i, j) => (i === j ? 1 : ease * rho(ps[i], ps[j])));
+      if (L) return { ps, m, L, e: new Float64Array(m) };
+    }
+  });
+
+  return (fin) => {
+    for (let i = 0; i < fin.length; i++) fin[i] = S.rows[i].scored;
+    for (const { ps, m, L, e } of blocks) {
+      for (let i = 0; i < m; i++) e[i] = normal();
+      for (let i = 0; i < m; i++) {
+        let z = 0;
+        for (let j = 0; j <= i; j++) z += L[i * m + j] * e[j];
+        const p = ps[i];
+        const at = Math.min(top, Math.max(0, (z - z0) / dz));
+        const lo = Math.min(top - 1, Math.floor(at));
+        const miss = p.q[lo] + (p.q[lo + 1] - p.q[lo]) * (at - lo);
+        const game = p.proj + miss * p.scale;
+        fin[p.team] += p.share ? game * p.share() : game;
+      }
+    }
+  };
+}
+
+/* Lower-triangular L with L L' = the matrix `at(i, j)`, row-major, or null if
+   it is not positive definite. */
+function cholesky(m, at) {
+  const L = new Float64Array(m * m);
+  for (let i = 0; i < m; i++) {
+    for (let j = 0; j <= i; j++) {
+      let sum = at(i, j);
+      for (let k = 0; k < j; k++) sum -= L[i * m + k] * L[j * m + k];
+      if (i === j) {
+        if (sum < 1e-6) return null;
+        L[i * m + i] = Math.sqrt(sum);
+      } else L[i * m + j] = sum / L[j * m + j];
+    }
+  }
+  return L;
+}
+
+/* ── drawing a finish, roster by roster ──────────────────────────────────
+
+   What the page did before players.json existed, and still does without it:
+   each roster's remaining points from a gamma with its projected remainder as
+   the mean -- gamma because points can't go negative and the upside tail is
+   the longer one -- and SPREAD as the relative spread per starter still to
+   come, which works out to a shape of toPlay/SPREAD² whatever the projection.
+
+   SPREAD was a guess at 0.7 until the archive could be asked: 1,135 full
+   rosters since 2018 missed their projection by 21.1 points on 96.3, which is
+   0.66 a starter. It is still one number for every position, every roster
+   drawn independently, and `toPlay` counting only starters whose game has yet
+   to KICK OFF -- so a roster with players mid-game reads zero and falls back
+   to a single chunk, the widest this gets. All three are what the player-level
+   draw above exists to fix. */
+
+const SPREAD = 0.66;
+
+function rosterDraws(lcg) {
+  const draw = S.rows.map((d) => {
+    if (d.remaining < 0.01) return null;          // finished: no spread to give
+    const chunks = Math.max(d.toPlay, 1);
+    return d3.randomGamma.source(lcg)(chunks / SPREAD ** 2,
+                                      SPREAD ** 2 * d.remaining / chunks);
+  });
+  return (fin) => {
+    for (let i = 0; i < fin.length; i++) fin[i] = S.rows[i].scored + (draw[i] ? draw[i]() : 0);
+  };
+}
 
 /* Finishes are counted into BIN-point buckets as they are drawn, split by
    whether that draw cleared the median, rather than kept: the chart wants a
@@ -309,12 +449,8 @@ function simulate() {
   const opp = S.rows.map((d) => index.get(d.opp) ?? -1);
 
   const lcg = d3.randomLcg(SEED);
-  const draw = S.rows.map((d) => {
-    if (d.remaining < 0.01) return null;          // finished: no spread to give
-    const chunks = Math.max(d.toPlay, 1);
-    return d3.randomGamma.source(lcg)(chunks / SPREAD ** 2,
-                                      SPREAD ** 2 * d.remaining / chunks);
-  });
+  const byPlayer = playerDraws(lcg);
+  const fill = byPlayer ?? rosterDraws(lcg);
 
   const pWin = new Float64Array(n), pMed = new Float64Array(n);
   const hit = S.rows.map(() => new Uint32Array(BINS));
@@ -323,34 +459,38 @@ function simulate() {
   const fin = new Float64Array(n);
 
   for (let s = 0; s < SIMS; s++) {
-    for (let i = 0; i < n; i++) fin[i] = S.rows[i].scored + (draw[i] ? draw[i]() : 0);
+    fill(fin);
     lines[s] = lineOf(fin);
     for (let i = 0; i < n; i++) {
       let above = 0;
       for (let j = 0; j < n; j++) if (fin[j] > fin[i]) above++;
-      const bin = Math.min(BINS - 1, Math.floor(fin[i] / BIN));
+      // a defence can take a roster below zero, which is not a bucket
+      const bin = Math.max(0, Math.min(BINS - 1, Math.floor(fin[i] / BIN)));
       if (above < cut) { pMed[i]++; hit[i][bin]++; } else miss[i][bin]++;
       if (opp[i] >= 0 && fin[i] > fin[opp[i]]) pWin[i]++;
     }
   }
   for (let i = 0; i < n; i++) { pWin[i] /= SIMS; pMed[i] /= SIMS; }
 
-  /* Long form for the chart, one hit and one miss row per bucket. The far
-     tail is dropped at the 99.5th percentile so one roster's best-case Monday
-     night doesn't set the axis for everybody. */
+  /* Long form for the chart, one hit and one miss row per bucket, trimmed to
+     the middle 99% so one roster's best-case Monday night doesn't set the
+     axis for everybody. The hump starts at the end of the banked bar, or
+     below it where the draws go there: a finish is usually above the score,
+     but a defence still on the field can take points back. */
   const hist = [];
   let xMax = 0;
   S.rows.forEach((d, i) => {
-    if (!draw[i]) return;
+    if (d.remaining < 0.01) return;
     const total = hit[i].map((h, b) => h + miss[i][b]);
     const peak = d3.max(total);
-    let seen = 0, last = 0;
-    while (seen < SIMS * 0.995) seen += total[last++];
-    const first = Math.floor(d.scored / BIN);
-    // pinned to the end of the banked bar, where the hump has to start from
-    for (const kind of ["hit", "miss"]) hist.push({ abbrev: d.abbrev, kind, x: d.scored, h: 0, total: 0 });
-    for (let b = first; b < last; b++) {
-      const x = Math.max((b + 0.5) * BIN, d.scored);
+    let seen = 0, first = 0, last = 0;
+    while (seen + total[first] < SIMS * 0.005) seen += total[first++];
+    for (seen = 0; seen < SIMS * 0.995;) seen += total[last++];
+    const from = Math.min(first, Math.floor(d.scored / BIN));
+    const start = Math.min(d.scored, from * BIN);
+    for (const kind of ["hit", "miss"]) hist.push({ abbrev: d.abbrev, kind, x: start, h: 0, total: 0 });
+    for (let b = from; b < last; b++) {
+      const x = Math.max((b + 0.5) * BIN, start);
       hist.push({ abbrev: d.abbrev, kind: "hit", x, h: hit[i][b] / peak, total: total[b] / peak });
       hist.push({ abbrev: d.abbrev, kind: "miss", x, h: miss[i][b] / peak, total: total[b] / peak });
     }
@@ -360,7 +500,7 @@ function simulate() {
   lines.sort();
   const line = [0.1, 0.5, 0.9].map((q) => d3.quantileSorted(lines, q));
 
-  return { pWin, pMed, opp, hist, line, xMax };
+  return { pWin, pMed, opp, hist, line, xMax, byPlayer: !!byPlayer };
 }
 
 /* This week's two games per team, both ways. */
@@ -491,8 +631,7 @@ function projected(scores, status) {
           : fmt.pct(r.pWin) },
       { key: "pMed", label: "Med%", num: true,
         help: `Chance of clearing the median. ESPN publishes none, so this is ${fmt.int(SIMS)} ` +
-              "simulated finishes, each roster drawn around its projection and more widely the " +
-              "more it has left to play",
+              "simulated finishes of the whole league, counted",
         cell: (r) => fmt.pct(r.pMed) },
       { key: "pw", label: "PW", num: true,
         help: "Probable wins: wins banked, plus this week's two games weighed by probability " +
@@ -527,7 +666,13 @@ function chrome(status) {
     : `Bars are points banked. Each hump is ${fmt.int(SIMS)} simulated finishes for that roster, ` +
       "<strong>filled</strong> where the finish cleared the median and faint where it didn't, so the " +
       "filled share is the percentage on the right. The median is itself still moving: the band is " +
-      "where it lands four times in five. The widths are an assumption, not a fit.";
+      "where it lands four times in five. " +
+      (S.sim?.byPlayer
+        ? "Each starter still to play is drawn from how far players at his position and projection " +
+          `have missed ESPN's number since ${S.model.seasons[0]}, and players in the same NFL game ` +
+          "move together as they have. How a game in progress splits is still an assumption."
+        : "Player-level data is unavailable, so rosters are drawn whole: the widths are measured " +
+          "across the league, but not by position.");
 
   const left = d3.sum(S.rows, (d) => d.toPlay);
   const tile = (k, v, n) =>
@@ -553,22 +698,27 @@ async function fetchAll() {
   /* scores.json is the completed weeks, and only the completed weeks -- the
      projected table needs a record to add this week onto, and live.json knows
      nothing before kickoff. */
-  const [status, live, scores] = await Promise.all([
+  const [status, live, scores, players, model] = await Promise.all([
     loadJSON("/data/status.json", { fresh: true }).catch(() => null),
     loadJSON("/data/live.json", { fresh: true }).catch(() => null),
     loadJSON("/data/scores.json", { fresh: true }).catch(() => null),
+    // Both optional: without either the simulation draws whole rosters, as it
+    // did before there was a players.json. The model is baked, so it is
+    // fetched once and cached.
+    loadJSON("/data/players.json", { fresh: true }).catch(() => null),
+    loadJSON("/archive/projection-error.json").catch(() => null),
   ]);
-  return { status, live, scores };
+  return { status, live, scores, players, model };
 }
 
 const charts = [];
 let wired = false;
 
-function paint({ status, live, scores }) {
+function paint({ status, live, scores, players, model }) {
   // This page follows the feed on its own, so the masthead stamp should show
   // the feed's age rather than offering a reload for numbers already on screen.
   stampSynced(status);
-  if (!absorb(live)) {
+  if (!absorb(live, players, model)) {
     el("banner").innerHTML = note("error",
       "No live data yet. The season so far is on " +
       '<a href="/standings/">Standings</a> and <a href="/season/">Season</a>.');
