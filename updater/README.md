@@ -11,6 +11,8 @@ between runs.
 |---|---|---|
 | `status.json` | derived | every pass |
 | `live.json` | `live_scoring(yetToPlay, bonusWin)`, plus `winProbability` from a second `mMatchupScore` call | every pass in a game window, hourly otherwise |
+| `players.json` | `players.R`: every starter's position, pre-game projection, points and share of his game left, from `mMatchupScore`+`mLiveScoring` and the NFL scoreboard | with `live.json` |
+| `log/<season>-w<NN>-{players,games,teams}.csv` | the same pass, appended only where a row changed | with `live.json` |
 | `scores.json` | `tidy_scores(useMatchup = FALSE)` | hourly |
 | `standings.json` | `league_standings()` | hourly |
 | `sim.json` | `league_simulation()` | hourly |
@@ -71,6 +73,13 @@ its API share an origin as they do behind Caddy.
   latest simulation, so the playoff-odds trend is recorded as it happens and
   kept across seasons. An unreadable `odds.json` is left in place rather than
   restarted; back it up before touching `data/` on the Pi.
+- **`log/` can't be rebuilt either.** ESPN keeps a player's projection and his
+  final score but nothing of the game in between, so the in-game record --
+  every roster entry, every game clock, every team total and win probability,
+  written whenever one changes -- exists only from 2026-10-05 on. Three CSVs a
+  week, a few hundred KB; `players` and `teams` hold their last value until
+  the next row, and `games` gives the clock to join on by `taken`. It rides the
+  same nightly backup as the rest of `data/`.
 - **Writes are atomic** (temp file plus rename). Without that the web container
   eventually serves a half-written file to a polling browser.
 - **ESPN's win probability costs a second request.** The number FantasyCast

@@ -35,7 +35,7 @@ RUN install2.r --error --skipinstalled httr jsonlite tibble remotes httpuv \
  && rm -rf /tmp/downloaded_packages
 
 WORKDIR /app
-COPY teams.json update.R cadence.R writers.R join.R lineups.R positions.R trade.R ./
+COPY teams.json update.R cadence.R writers.R join.R lineups.R positions.R players.R trade.R ./
 
 ENV OUT_DIR=/srv/data \
     FFL_LEAGUE_ID=252353 \

@@ -23,6 +23,7 @@ source(here("join.R"))
 source(here("cadence.R"))
 source(here("lineups.R"))
 source(here("positions.R"))
+source(here("players.R"))
 
 LEAGUE <- Sys.getenv("FFL_LEAGUE_ID", "252353")
 OUT    <- Sys.getenv("OUT_DIR", "/srv/data")
@@ -37,6 +38,7 @@ state$firstFail <- NULL
 state$season <- NULL
 state$week <- NULL
 state$lastCall <- 0
+state$logSeen <- new.env(parent = emptyenv())   # what log/ last recorded, per row
 
 # A hard floor between outbound requests, independent of the loop's own pacing.
 # fflr's httr::RETRY uses terminate_on = 400:417, which does NOT include 429 --
@@ -175,7 +177,29 @@ pass <- function() {
   # week the odds and lineup files are filed under; after a restart it would
   # otherwise be unset for that pass.
   if (mode == "live" || (mode != "offseason" && (ONCE || due(state, "live", 3600)))) {
-    ok <- refresh(OUT, "live.json", live_fetch) && ok
+    live <- NULL
+    ok <- refresh(OUT, "live.json", \() live <<- live_fetch()) && ok
+
+    # The same week, player by player. Deliberately not part of `ok`: this is
+    # what the page's simulation and the log are built from, and neither is
+    # worth flagging the whole site stale over -- the page simulates rosters
+    # whole without players.json, exactly as it did before there was one.
+    players <- tryCatch(
+      throttled(\() live_players(state$season, LEAGUE, state$week)),
+      error = function(e) { message(ts(), "  players.json  FAILED: ", conditionMessage(e)); NULL })
+    games <- tryCatch(
+      throttled(\() nfl_games(state$season, state$week)),
+      error = function(e) { message(ts(), "  scoreboard  FAILED: ", conditionMessage(e)); NULL })
+    if (!is.null(players)) {
+      refresh(OUT, "players.json", \() starters_with_games(players, games))
+      tryCatch(
+        record_live(OUT, state$season, state$week, players, games,
+                    if (is.data.frame(live)) live[intersect(
+                      c("teamId", "matchupId", "totalPointsLive", "totalProjectedPointsLive",
+                        "toPlay", "winProb"), names(live))],
+                    state$logSeen),
+        error = function(e) message(ts(), "  log  FAILED: ", conditionMessage(e)))
+    }
   }
 
   # seasonId is passed explicitly everywhere: ffl_api()'s default is a

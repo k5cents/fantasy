@@ -59,6 +59,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 | `sim.json` | team | `playoffPct`, `simulatedWins`, `currentProjectedRank` |
 | `odds.json` | team-snapshot | `taken`, `week`, `playoffPct` — appended over time |
 | `schedule.json` | team-week | `matchupPeriodId`, `opponent`, `isHome` |
+| `players.json` | starter, this week | `pos`, `proj` (pre-game), `actual`, `left`, `gameId`, `proTeam`, `opp` |
 | `lineups.json` | team-week | `actual`, `optimal`, `autopilot`, `benchBest` |
 | `positions.json` | team-week | `QB`, `RB`, `WR`, `TE`, `K`, `DST` |
 
@@ -170,7 +171,9 @@ guarantees, which new code should preserve: nothing is overwritten on failure,
 a zero-row result counts as a failure rather than data, writes are atomic, and
 a missing upstream field should cost a column in a page — never the whole file.
 
-`data/odds.json` is the one file that cannot be rebuilt. Back it up before
+`data/odds.json` and `data/log/` are the two things that cannot be rebuilt:
+the playoff-odds trend, and the in-game record of every player, game clock and
+team total (CSV, appended on change; `updater/README.md`). Back them up before
 touching `data/`, locally or on the Pi.
 
 Both `_site/` and `data/` are gitignored build artifacts. `_site/` is safe to
