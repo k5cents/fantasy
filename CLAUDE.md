@@ -35,6 +35,7 @@ make site       # render and rsync _site/ to k5aux
 make config     # push updater + compose/Caddy config, rebuild the stack
 make deploy     # config + site
 make history    # re-bake static/archive/*.json (Mac only, needs the k5 package)
+make model      # re-bake static/archive/projection-error.json from raw/espn/
 ```
 
 Preview with the `gaa` config in `.claude/launch.json` (serves `_site/` on
@@ -69,6 +70,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 | `weekly.json` | team-week | scoring periods, including playoff weeks |
 | `seasons.json` | team-season | `wins`, `medianWins`, `expectedWins`, `pointsFor` |
 | `champions.json`, `teams.json` | season | titles; the teamId ↔ abbrev crosswalk |
+| `projection-error.json` | (object) | what `/live/` simulates from: quantiles of scored − projected by position and projection, and same-game correlations, 2018–2025 (`make model`) |
 
 Managers are identified everywhere by a four-letter `abbrev` (KIER, BILL…), not
 by ESPN's own team names, which change.
