@@ -20,6 +20,7 @@ const S = {
   segs: [],       // two per team: banked, then projected-remaining
   matchups: [],   // matchupId order, for the facet domain
   ranked: [],     // teams by projected total, for the median race
+  sim: null,      // simulated finishes; null once there is nothing left to draw
   started: false, // has anyone scored yet this week
   allFinal: false,
   week: null,
@@ -38,13 +39,14 @@ const cutOf = (n) => Math.floor(n / 2);
 function absorb(live) {
   if (!Array.isArray(live) || !live.length) return false;
 
-  const rows = live.map((d) => {
+  const rows = live.map((d, i) => {
     const scored = +d.totalPointsLive || 0;
     // A projection includes the points already banked, so it can't be the
     // smaller of the two -- but clamp anyway, because a negative segment
     // would render as a bar pointing the wrong way rather than as an error.
     const proj = Math.max(+d.totalProjectedPointsLive || 0, scored);
     return {
+      i,                        // position in S.rows, which the simulation indexes by
       abbrev: d.abbrev,
       matchupId: d.matchupId,
       scored,
@@ -85,6 +87,8 @@ function absorb(live) {
     { ...d, kind: "banked", value: d.scored },
     { ...d, kind: "left", value: d.remaining },
   ]);
+
+  S.sim = S.allFinal ? null : simulate();
 
   return true;
 }
@@ -163,49 +167,87 @@ function matchups(width, t) {
 
 /* ── median race ─────────────────────────────────────────────────────────── */
 
+/* Where the median line falls among one set of finishes: between the two
+   middle scores of an even league, ON the middle team of an odd one -- the
+   score a roster has to beat, by the same rule as `cutOf()`. */
+function lineOf(scores) {
+  const n = scores.length, cut = cutOf(n);
+  const s = Float64Array.from(scores).sort();
+  return n % 2 ? s[n - cut - 1] : (s[n - cut] + s[n - cut - 1]) / 2;
+}
+
+/* One row per team: the points banked as a solid bar, exactly as on Matchups,
+   and then -- where Matchups ghosts in the projected remainder -- the spread of
+   simulated finishes that projection stands for. Each hump is that roster's
+   SIMS finishes, split by how the median game came out in the same draw: the
+   filled part cleared it, the faint part did not, so the filled share of a
+   hump IS the Med% printed beside it.
+
+   The cut cannot be drawn as one line, because it is not one number: it is
+   the middle of ten finishes that are all still moving. The shaded band is
+   where it landed in 80% of the draws and the dashed line its median. A
+   finished roster has no hump, only a bar that ends left or right of a band
+   that is still deciding.
+
+   Humps are scaled to their own peak, not to a common one: a roster with one
+   kicker left is a spike fifty times the height of a roster that hasn't
+   started, and a shared scale flattens everyone else into the axis. So the
+   split within a row is exact and heights across rows mean nothing. */
 function median(width, t) {
-  const rowH = width < 480 ? 24 : 28;
-  const mt = 8, mb = 30;
+  const narrow = width < 480;
+  const rowH = narrow ? 32 : 40;
+  const mt = 10, mb = 30;
   const order = S.ranked.map((d) => d.abbrev);
   const height = order.length * rowH + mt + mb;
-  const xMax = (d3.max(S.rows, (d) => d.proj) || 1) * 1.02;
-  const MR = mright();
+  const sim = S.sim;
+  const xMax = Math.max(sim?.xMax ?? 0, d3.max(S.rows, (d) => d.proj) || 1) * 1.02;
+  // score, projection, Med% -- the projection gives way first on a phone,
+  // being the one the hump already shows
+  const MR = S.allFinal ? 50 : narrow ? 92 : 134;
+  const BAR = 0.46;             // the banked bar's share of a row
+  const row = { fy: "abbrev" };
+  const num = { ...row, x: xMax, y: BAR / 2, textAnchor: "end" };
+  const line = sim ? sim.line : Array(3).fill(lineOf(S.rows.map((d) => d.scored)));
 
-  const svg = Plot.plot({
+  return Plot.plot({
     ...base(),
     width, height,
     marginLeft: ML, marginRight: MR, marginTop: mt, marginBottom: mb,
     x: { domain: [0, xMax], grid: true, label: "Points →",
-         ticks: width < 480 ? 4 : 8 },
-    y: { domain: order, label: null, tickSize: 0, padding: 0.26 },
+         ticks: narrow ? 4 : 8 },
+    y: { axis: null, domain: [0, 1.12] },
+    // No padding: the cut band has to run unbroken through every row.
+    fy: { axis: null, domain: order, padding: 0 },
     marks: [
-      stack({ y: "abbrev" }),
-      ...cols(S.ranked, xMax, t, { y: "abbrev" }),
+      Plot.rect([line], { x1: "0", x2: "2", fill: t.fg, fillOpacity: 0.08 }),
+      Plot.ruleX([line[1]], { stroke: t.fg, strokeWidth: 1.5,
+        strokeDasharray: "3,3", strokeOpacity: 0.75 }),
+      ...(sim ? [
+        Plot.areaY(sim.hist, {
+          ...row, x: "x", y: "h", z: "kind", order: ["hit", "miss"], curve: "basis",
+          fill: (d) => ownerColor(d.abbrev),
+          fillOpacity: (d) => (d.kind === "hit" ? 0.62 : 0.18),
+        }),
+        Plot.lineY(sim.hist.filter((d) => d.kind === "hit"), {
+          ...row, x: "x", y: "total", curve: "basis",
+          stroke: (d) => ownerColor(d.abbrev), strokeOpacity: 0.6,
+        }),
+      ] : []),
+      Plot.rect(S.rows, { ...row, x1: 0, x2: "scored", y1: 0, y2: BAR,
+        fill: (d) => ownerColor(d.abbrev), rx: 2 }),
+      Plot.text(S.rows, { ...row, x: 0, y: BAR / 2, text: "abbrev", textAnchor: "end",
+        dx: -8, fontSize: 11, fontWeight: 600, fill: t.fg }),
+      Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.scored), dx: 38,
+        fontSize: 11, fontWeight: 700, fill: t.fg }),
+      ...(S.allFinal ? [] : [
+        ...(narrow ? [] : [Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.proj),
+          dx: 84, fontSize: 10, fill: t.muted })]),
+        Plot.text(S.rows, { ...num, text: (d) => fmt.pct(sim.pMed[d.i]),
+          dx: narrow ? 80 : 122, fontSize: 10, fontWeight: 600, fill: t.fg }),
+      ]),
       Plot.ruleX([0], { stroke: t.border }),
     ],
   });
-
-  /* The median cut. Plot ignores dx/inset on a rule, and a band scale's
-     apply() returns the band's TOP edge -- so a ruleY on the 5th team lands
-     on that team's own row rather than in the gap below it. Same fix as the
-     playoff cut on Standings: measure the band and draw the divider onto the
-     returned SVG. */
-  const cut = cutOf(order.length);
-  if (order.length > cut) {
-    const band = svg.scale("y");
-    const at = band.apply(order[cut - 1]) + band.bandwidth
-             + (band.step - band.bandwidth) / 2;
-    const NS = "http://www.w3.org/2000/svg";
-    const line = document.createElementNS(NS, "line");
-    line.setAttribute("x1", ML); line.setAttribute("x2", width - MR);
-    line.setAttribute("y1", at); line.setAttribute("y2", at);
-    line.setAttribute("stroke", t.fg);
-    line.setAttribute("stroke-width", "1.5");
-    line.setAttribute("stroke-dasharray", "3,3");
-    line.setAttribute("opacity", "0.75");
-    svg.append(line);
-  }
-  return svg;
 }
 
 /* ── if the projections hold ─────────────────────────────────────────────
@@ -256,52 +298,91 @@ const SIMS = 20000;
 const SPREAD = 0.7;
 const SEED = 0x6aa5;   // fixed, so identical data never reshuffles the numbers
 
-/* This week's two games per team, both ways. */
-function outcomes(cut) {
-  const n = S.rows.length;
+/* Finishes are counted into BIN-point buckets as they are drawn, split by
+   whether that draw cleared the median, rather than kept: the chart wants a
+   shape, and 200,000 floats a minute is a lot to hold for one. */
+const BIN = 2, BINS = 200;
+
+function simulate() {
+  const n = S.rows.length, cut = cutOf(n);
   const index = new Map(S.rows.map((d, i) => [d.abbrev, i]));
   const opp = S.rows.map((d) => index.get(d.opp) ?? -1);
+
+  const lcg = d3.randomLcg(SEED);
+  const draw = S.rows.map((d) => {
+    if (d.remaining < 0.01) return null;          // finished: no spread to give
+    const chunks = Math.max(d.toPlay, 1);
+    return d3.randomGamma.source(lcg)(chunks / SPREAD ** 2,
+                                      SPREAD ** 2 * d.remaining / chunks);
+  });
+
+  const pWin = new Float64Array(n), pMed = new Float64Array(n);
+  const hit = S.rows.map(() => new Uint32Array(BINS));
+  const miss = S.rows.map(() => new Uint32Array(BINS));
+  const lines = new Float64Array(SIMS);
+  const fin = new Float64Array(n);
+
+  for (let s = 0; s < SIMS; s++) {
+    for (let i = 0; i < n; i++) fin[i] = S.rows[i].scored + (draw[i] ? draw[i]() : 0);
+    lines[s] = lineOf(fin);
+    for (let i = 0; i < n; i++) {
+      let above = 0;
+      for (let j = 0; j < n; j++) if (fin[j] > fin[i]) above++;
+      const bin = Math.min(BINS - 1, Math.floor(fin[i] / BIN));
+      if (above < cut) { pMed[i]++; hit[i][bin]++; } else miss[i][bin]++;
+      if (opp[i] >= 0 && fin[i] > fin[opp[i]]) pWin[i]++;
+    }
+  }
+  for (let i = 0; i < n; i++) { pWin[i] /= SIMS; pMed[i] /= SIMS; }
+
+  /* Long form for the chart, one hit and one miss row per bucket. The far
+     tail is dropped at the 99.5th percentile so one roster's best-case Monday
+     night doesn't set the axis for everybody. */
+  const hist = [];
+  let xMax = 0;
+  S.rows.forEach((d, i) => {
+    if (!draw[i]) return;
+    const total = hit[i].map((h, b) => h + miss[i][b]);
+    const peak = d3.max(total);
+    let seen = 0, last = 0;
+    while (seen < SIMS * 0.995) seen += total[last++];
+    const first = Math.floor(d.scored / BIN);
+    // pinned to the end of the banked bar, where the hump has to start from
+    for (const kind of ["hit", "miss"]) hist.push({ abbrev: d.abbrev, kind, x: d.scored, h: 0, total: 0 });
+    for (let b = first; b < last; b++) {
+      const x = Math.max((b + 0.5) * BIN, d.scored);
+      hist.push({ abbrev: d.abbrev, kind: "hit", x, h: hit[i][b] / peak, total: total[b] / peak });
+      hist.push({ abbrev: d.abbrev, kind: "miss", x, h: miss[i][b] / peak, total: total[b] / peak });
+    }
+    xMax = Math.max(xMax, last * BIN);
+  });
+
+  lines.sort();
+  const line = [0.1, 0.5, 0.9].map((q) => d3.quantileSorted(lines, q));
+
+  return { pWin, pMed, opp, hist, line, xMax };
+}
+
+/* This week's two games per team, both ways. */
+function outcomes(cut) {
   const rank = new Map(S.ranked.map((d, i) => [d.abbrev, i]));
 
   // face value: 1 win, 0 tie, -1 loss; null where there is no opponent at all
-  const det = S.rows.map((d, i) => ({
-    h2h: opp[i] < 0 ? null : Math.sign(d.projMargin),
+  const det = S.rows.map((d) => ({
+    h2h: d.opp == null ? null : Math.sign(d.projMargin),
     med: rank.get(d.abbrev) < cut ? 1 : -1,
   }));
 
-  const pWin = new Float64Array(n), pMed = new Float64Array(n);
-
-  if (S.allFinal) {
-    // nothing left to draw: the week has already happened
-    det.forEach((o, i) => { pWin[i] = o.h2h > 0 ? 1 : 0; pMed[i] = o.med > 0 ? 1 : 0; });
-  } else {
-    const lcg = d3.randomLcg(SEED);
-    const draw = S.rows.map((d) => {
-      if (d.remaining < 0.01) return null;          // finished: no spread to give
-      const chunks = Math.max(d.toPlay, 1);
-      return d3.randomGamma.source(lcg)(chunks / SPREAD ** 2,
-                                        SPREAD ** 2 * d.remaining / chunks);
-    });
-
-    const fin = new Float64Array(n);
-    for (let s = 0; s < SIMS; s++) {
-      for (let i = 0; i < n; i++) fin[i] = S.rows[i].scored + (draw[i] ? draw[i]() : 0);
-      for (let i = 0; i < n; i++) {
-        let above = 0;
-        for (let j = 0; j < n; j++) if (fin[j] > fin[i]) above++;
-        if (above < cut) pMed[i]++;
-        if (opp[i] >= 0 && fin[i] > fin[opp[i]]) pWin[i]++;
-      }
-    }
-    for (let i = 0; i < n; i++) { pWin[i] /= SIMS; pMed[i] /= SIMS; }
-  }
+  // nothing left to draw once the week has already happened
+  const pWin = S.sim ? S.sim.pWin : det.map((o) => (o.h2h > 0 ? 1 : 0));
+  const pMed = S.sim ? S.sim.pMed : det.map((o) => (o.med > 0 ? 1 : 0));
 
   /* ESPN's number wins wherever it exists, including on a settled week: the
      column says FantasyCast, so it reports FantasyCast rather than quietly
      substituting a second opinion. `ours` flags the rows where there was no
      FantasyCast number to report. */
   return S.rows.map((d, i) => {
-    const sim = opp[i] < 0 ? null : pWin[i];
+    const sim = d.opp == null ? null : pWin[i];
     return {
       ...det[i],
       pWin: d.winProb ?? sim,
@@ -440,6 +521,13 @@ function chrome(status) {
     : status?.mode === "offseason"
       ? note("badge", "Offseason — no games to show.")
       : "";
+
+  el("median-note").innerHTML = S.allFinal
+    ? "The dashed line is the week's median; the bars past it took the second win."
+    : `Bars are points banked. Each hump is ${fmt.int(SIMS)} simulated finishes for that roster, ` +
+      "<strong>filled</strong> where the finish cleared the median and faint where it didn't, so the " +
+      "filled share is the percentage on the right. The median is itself still moving: the band is " +
+      "where it lands four times in five. The widths are an assumption, not a fit.";
 
   const left = d3.sum(S.rows, (d) => d.toPlay);
   const tile = (k, v, n) =>
