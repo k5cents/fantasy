@@ -22,6 +22,14 @@ script: p-positions.js
   <h2>Season by season</h2>
   <div class="card"><div class="chart scroll-x" id="heat"></div></div>
 </section>
+<section>
+  <h2>Against the league</h2>
+  <p>Every position at once: points per week each one gains or
+    loses a manager against an average lineup that season. One big number is
+    a team carried by a position; a row of small ones is a balanced team.</p>
+  <div id="vs-picker"></div>
+  <div class="card"><div class="chart scroll-x" id="vs"></div></div>
+</section>
 <p class="rec-note">
   Points are what a manager&rsquo;s <strong>started</strong> players at each
   position actually scored that week — a RB started at FLEX or the superflex
@@ -35,4 +43,13 @@ script: p-positions.js
   measures how deep the roster is, not who got the slot. Regular season only, 2018
   onward — the same window as <a href="/coaching/">Coaching</a>, for the same
   reason: no benches in the snapshot before that.
+</p>
+<p class="rec-note">
+  <strong>Against the league</strong> compares each week to the league
+  average for that position in the same season, since scoring rules and
+  league size have changed. It is weighted by how many slots the position
+  fills: RB and WR count twice, because you start two of each. FLEX is left
+  out because the flex player is already counted as a RB, WR or TE, so
+  <strong>Net</strong> is the six positions added up: about how many points a
+  week the lineup scores above or below average.
 </p>
