@@ -534,7 +534,9 @@ export function coachingSummary(rows) {
    R/bake-positions.R, current season from the updater, merged the same way as
    loadLineups(). A position is `null` for a team-week only when nothing was
    legally started there, which is rare. */
-export const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DST"];
+/* FLEX is not a position but the RB/WR/TE a projection-set lineup would have
+   started there, starters or not -- see updater/positions.R. */
+export const POSITIONS = ["QB", "RB", "WR", "TE", "FLEX", "K", "DST"];
 export const posLabel = (p) => (p === "DST" ? "D/ST" : p);
 
 export async function loadPositions() {

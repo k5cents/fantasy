@@ -31,11 +31,12 @@ out <- list()
 for (y in seasons) {
   league <- read_payload(file.path("raw/espn", y, "league.json.gz"))
   regular <- league$settings$scheduleSettings$matchupPeriodCount
+  counts  <- league$settings$rosterSettings$lineupSlotCounts
 
   files <- sort(list.files(file.path("raw/espn", y), pattern = "^week-\\d+\\.json\\.gz$", full.names = TRUE))
   for (f in files) {
     sp <- as.integer(sub("^week-(\\d+)\\.json\\.gz$", "\\1", basename(f)))
-    g <- grade_week_positions(read_payload(f), sp)
+    g <- grade_week_positions(read_payload(f), sp, counts)
     if (is.null(g)) next
     # regular season only, matching lineups.json (see its comment for why)
     g <- g[g$matchupPeriodId <= regular, ]
@@ -54,7 +55,7 @@ positions$abbrev <- teams$abbrev[match(paste(positions$seasonId, positions$teamI
 stopifnot("every graded team must map to an owner" = !anyNA(positions$abbrev))
 
 positions <- positions[order(positions$seasonId, positions$scoringPeriodId, positions$teamId),
-  c("seasonId", "scoringPeriodId", "teamId", "abbrev", unname(POSITIONS))]
+  c("seasonId", "scoringPeriodId", "teamId", "abbrev", unname(POSITIONS), "FLEX")]
 
 path <- file.path("static", "archive", "positions.json")
 write_json(positions, path, auto_unbox = TRUE, digits = 4, na = "null")

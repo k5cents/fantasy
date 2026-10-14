@@ -13,13 +13,43 @@
 # "WR" number than a 2 WR/3 RB team even if every individual receiver scored
 # identically. The average per started player is the number that still means
 # the same thing regardless of how the flex slots were used.
+#
+# FLEX is the exception to "starters only", requested 2026-10-14: grading the
+# player actually started at FLEX would mostly measure who a manager *chose*
+# to put there -- slot your RB1 at FLEX on a two-RB bye week and the column
+# credits your flex depth with him. Instead it is whoever ESPN's pre-game
+# projections would have put there: fill RB, WR and TE from the whole roster
+# (bench included, IR not) by projection, and the best-projected RB/WR/TE
+# left over is the flex. With 2 RB / 2 WR / 1 TE that is the fifth-best
+# projected RB/WR, or the sixth when a second TE outprojects him. His actual
+# points are the cell, whether or not he was started -- so it is a measure of
+# roster depth, not of lineup decisions (Coaching has those).
 
 POSITIONS <- c(`1` = "QB", `2` = "RB", `3` = "WR", `4` = "TE", `5` = "K", `16` = "DST")
 
+FLEX_SLOTS <- c("2", "3", "4", "5", "6", "23")   # RB, RB/WR, WR, WR/TE, TE, FLEX
+
+#' Actual points of the player a projection-set lineup would start at FLEX
+#' (see the note at the top). best_lineup() fills FLEX after every narrower
+#' slot, so with only the RB/WR/TE slots counted its last pick is the flex.
+#' NA when the payload has no projections, the league has no FLEX slot, or the
+#' roster runs out before it is reached.
+flex_points <- function(entries, sp, counts, slot, pts) {
+  n <- counts[intersect(FLEX_SLOTS, names(counts))]
+  if (!length(n) || (n[["23"]] %||% 0) < 1) return(NA_real_)
+  proj <- vapply(entries, entry_points, numeric(1), sp = sp, source = 1L)
+  proj[slot == 21L] <- NA   # IR can't be started
+  if (all(is.na(proj))) return(NA_real_)
+  elig <- lapply(entries, function(e) as.integer(unlist(e$playerPoolEntry$player$eligibleSlots)))
+  picked <- best_lineup(elig, proj, n)
+  if (length(picked) < sum(unlist(n))) return(NA_real_)
+  pts[picked[length(picked)]]
+}
+
 #' One team's entries -> named list of average points per started player by
 #' position, one column per position, NA where nothing was started there that
-#' week (rare -- a bye with no legal starter for a required slot).
-grade_team_positions <- function(entries, sp) {
+#' week (rare -- a bye with no legal starter for a required slot), plus FLEX.
+grade_team_positions <- function(entries, sp, counts) {
   if (!length(entries)) return(NULL)
   slot <- vapply(entries, function(e) as.integer(e$lineupSlotId), integer(1))
   pts  <- vapply(entries, entry_points, numeric(1), sp = sp, source = 0L)
@@ -31,18 +61,19 @@ grade_team_positions <- function(entries, sp) {
     if (!any(m)) NA_real_ else mean(pts[m])
   })
   names(out) <- unname(POSITIONS)
+  out$FLEX <- flex_points(entries, sp, counts, slot, pts)
   out
 }
 
 #' A whole scoring period -> data.frame, one row per team that played.
-grade_week_positions <- function(payload, sp) {
+grade_week_positions <- function(payload, sp, counts) {
   rows <- list()
   for (m in payload$schedule) {
     for (side in c("home", "away")) {
       t <- m[[side]]
       if (is.null(t)) next
       entries <- t$rosterForCurrentScoringPeriod$entries
-      g <- grade_team_positions(entries, sp)
+      g <- grade_team_positions(entries, sp, counts)
       if (is.null(g)) next
       rows[[length(rows) + 1]] <- data.frame(
         scoringPeriodId = as.integer(sp),
@@ -64,12 +95,15 @@ grade_week_positions <- function(payload, sp) {
 #' caching (only the newest week is ever regraded), same regular-season cutoff.
 season_positions <- function(season, league, complete, have = NULL, get = espn_get) {
   set <- get(season, league, list(view = "mSettings"))
+  counts  <- set$settings$rosterSettings$lineupSlotCounts
   regular <- set$settings$scheduleSettings$matchupPeriodCount
   weeks <- seq_len(min(complete, regular))
   if (!length(weeks)) return(NULL)
 
   keep <- NULL
-  if (is.data.frame(have) && nrow(have)) {
+  # a file written before FLEX existed is regraded whole rather than kept with
+  # a column of NAs -- once, on the first pass after the deploy
+  if (is.data.frame(have) && nrow(have) && "FLEX" %in% names(have)) {
     keep <- have[have$seasonId == season & have$scoringPeriodId %in% setdiff(weeks, max(weeks)), ]
   }
   todo <- setdiff(weeks, keep$scoringPeriodId)
@@ -77,12 +111,12 @@ season_positions <- function(season, league, complete, have = NULL, get = espn_g
   fresh <- do.call(rbind, lapply(todo, function(sp) {
     p <- get(season, league, list(view = "mBoxscore", view = "mMatchupScore", scoringPeriodId = sp),
              filter = list(schedule = list(filterMatchupPeriodIds = list(value = list(sp)))))
-    g <- grade_week_positions(p, sp)
+    g <- grade_week_positions(p, sp, counts)
     if (is.null(g)) return(NULL)
     g <- g[g$matchupPeriodId == sp, ]
     data.frame(
       seasonId = season, scoringPeriodId = g$scoringPeriodId, teamId = g$teamId,
-      abbrev = NA_character_, g[, unname(POSITIONS)], stringsAsFactors = FALSE
+      abbrev = NA_character_, g[, c(unname(POSITIONS), "FLEX")], stringsAsFactors = FALSE
     )
   }))
   if (is.null(fresh)) return(keep)
