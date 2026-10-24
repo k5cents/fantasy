@@ -286,6 +286,20 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: var(--raised); }
 .num { font-variant-numeric: tabular-nums; }
 
+/* /live/'s PW spread: +0 / +1 / +2 wins this week as one bar. Loss and win
+   take --neg and --pos like the H2H/Med marks beside it; +1 stays neutral. */
+.pwbar {
+  display: inline-flex; width: 150px; height: 18px; vertical-align: middle;
+  border-radius: 4px; overflow: hidden; border: 1px solid var(--border);
+  font-size: .68rem; font-weight: 600;
+}
+.pwbar span { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pw-0 { background: color-mix(in srgb, var(--neg) 24%, transparent); color: var(--neg); }
+.pw-1 { background: color-mix(in srgb, var(--dim) 22%, transparent); color: var(--muted); }
+.pw-2 { background: color-mix(in srgb, var(--pos) 24%, transparent); color: var(--pos); }
+/* too narrow on a phone for three numbers; the bar and its hover carry it */
+@media (max-width: 600px) { .pwbar { width: 96px; } .pwbar span { font-size: 0; } }
+
 /* owner chip: the colour identity carries across every page */
 .owner {
   display: inline-flex; align-items: center; gap: .45rem;

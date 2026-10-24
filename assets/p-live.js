@@ -465,6 +465,12 @@ function simulate() {
   const fill = byPlayer ?? rosterDraws(lcg);
 
   const pWin = new Float64Array(n), pMed = new Float64Array(n);
+  /* This week's wins counted together, 0, 1 or 2, per team. Not the product of
+     pWin and pMed: one big score wins both games and one dud loses both, so the
+     two run 0.4-0.6 correlated across the league (week 7, 2026) and +1 is the
+     LEAST likely outcome for most rosters -- independence would have put
+     CART's +1 at 49% when the draws said 23%. */
+  const joint = S.rows.map(() => new Float64Array(3));
   const hit = S.rows.map(() => new Uint32Array(BINS));
   const miss = S.rows.map(() => new Uint32Array(BINS));
   const lines = new Float64Array(SIMS);
@@ -478,11 +484,16 @@ function simulate() {
       for (let j = 0; j < n; j++) if (fin[j] > fin[i]) above++;
       // a defence can take a roster below zero, which is not a bucket
       const bin = Math.max(0, Math.min(BINS - 1, Math.floor(fin[i] / BIN)));
-      if (above < cut) { pMed[i]++; hit[i][bin]++; } else miss[i][bin]++;
-      if (opp[i] >= 0 && fin[i] > fin[opp[i]]) pWin[i]++;
+      const med = above < cut, h2h = opp[i] >= 0 && fin[i] > fin[opp[i]];
+      if (med) { pMed[i]++; hit[i][bin]++; } else miss[i][bin]++;
+      if (h2h) pWin[i]++;
+      joint[i][med + h2h]++;
     }
   }
-  for (let i = 0; i < n; i++) { pWin[i] /= SIMS; pMed[i] /= SIMS; }
+  for (let i = 0; i < n; i++) {
+    pWin[i] /= SIMS; pMed[i] /= SIMS;
+    for (let k = 0; k < 3; k++) joint[i][k] /= SIMS;
+  }
 
   /* Long form for the chart, one hit and one miss row per bucket, trimmed to
      the middle 99% so one roster's best-case Monday night doesn't set the
@@ -512,7 +523,7 @@ function simulate() {
   lines.sort();
   const line = [0.1, 0.5, 0.9].map((q) => d3.quantileSorted(lines, q));
 
-  return { pWin, pMed, opp, hist, line, xMax, byPlayer: !!byPlayer };
+  return { pWin, pMed, joint, opp, hist, line, xMax, byPlayer: !!byPlayer };
 }
 
 /* This week's two games per team, both ways. */
@@ -536,6 +547,9 @@ function outcomes(cut) {
     pWin: d.opp == null ? null : pWin[i],
     espn: d.opp == null ? null : d.winProb,
     pMed: pMed[i],
+    // P(+0, +1, +2 wins this week); a settled week is all on the one that happened
+    dist: S.sim ? [...S.sim.joint[i]]
+      : [0, 1, 2].map((k) => +((det[i].h2h > 0) + (det[i].med > 0) === k)),
   }));
 }
 
@@ -563,6 +577,8 @@ function project(scores, status) {
          -- weekly rank against the whole league, a different number answering
          a different question. */
       pw: b.w + (o.pWin ?? 0) + o.pMed,
+      // what each outcome would leave the record at, for the bar's hover
+      banked: b, games,
     };
   });
 
@@ -602,7 +618,8 @@ function projected(scores, status) {
       "of the whole league. <strong>ESPN</strong> is FantasyCast's number for the matchup, for " +
       "comparison: it sets its spread in proportion to the points left rather than their square " +
       "root, so it undersells the favourite before kickoff and oversells them late. " +
-      "<strong>PW</strong> adds both of our games onto the wins already banked.";
+      "<strong>PW</strong> adds both of our games onto the wins already banked, and the bar " +
+      "beside it is how this week's two could land: none, one or both.";
 
   if (projTable) { projTable.update(rows); return; }
 
@@ -647,8 +664,33 @@ function projected(scores, status) {
         help: "Probable wins: wins banked, plus this week's two games weighed by probability " +
               "rather than rounded. Not xW, which is expected wins on the other pages",
         cell: (r) => r.pw.toFixed(1) },
+      /* PW's spread: the chance of +0, +1 and +2 wins this week, as one bar.
+         Sorted by +2, then +1, so the top is whoever is likeliest to sweep --
+         PW's own column still sorts by the average. */
+      { key: "sweep", label: "+0 / +1 / +2", num: true,
+        value: (r) => r.dist[2] + r.dist[1] * 1e-3,
+        help: "This week's wins, 0, 1 or 2, as simulated together: one big score tends to " +
+              "win both games, so +1 is often the least likely. Sorts by the chance of +2",
+        cell: pwBar },
     ],
   });
+}
+
+/* Three segments, sized by probability, labelled where there is room. Hover
+   gives the record each outcome would leave. A bye week has only the median
+   game, so its +2 is always empty. */
+function pwBar(r) {
+  const b = r.banked;
+  const seg = (k) => {
+    const p = r.dist[k];
+    if (k > r.games) return "";
+    const rec = fmt.rec(b.w + k, b.l + r.games - k, b.t);
+    return `<span class="pw-${k}" style="width:${(100 * p).toFixed(1)}%" ` +
+      `title="+${k}: ${rec}, ${fmt.pct(p)}">${p >= 0.18 ? fmt.pct(p) : ""}</span>`;
+  };
+  return `<span class="pwbar" role="img" aria-label="` +
+    `${fmt.pct(r.dist[0])} none, ${fmt.pct(r.dist[1])} one, ${fmt.pct(r.dist[2])} two wins this week">` +
+    `${seg(0)}${seg(1)}${seg(2)}</span>`;
 }
 
 /* ── chrome ──────────────────────────────────────────────────────────────── */
