@@ -4,3 +4,4 @@ _site/
 .RData
 .DS_Store
 data/
+_log/

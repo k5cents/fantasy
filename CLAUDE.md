@@ -21,7 +21,9 @@ data/              current-season JSON (gitignored; the Pi's copy is live)
 updater/           the R image: update.R writes /data/, trade.R serves /api/
 R/build-site.R     pages + shell -> _site/   (base R, no toolchain)
 R/bake-*.R         k5 package / raw snapshots -> static/archive/*.json
+R/fantasycast.R    scores ESPN's win% and ours -> static/archive/fantasycast.json
 raw/espn/          verbatim ESPN payloads, the player-level backup
+raw/nfl/           NFL kickoff times, 2018- (R/snapshot-kickoffs.R)
 deploy/            compose.yml, Caddyfile, DNS notes
 ```
 
@@ -36,6 +38,8 @@ make config     # push updater + compose/Caddy config, rebuild the stack
 make deploy     # config + site
 make history    # re-bake static/archive/*.json (Mac only, needs the k5 package)
 make model      # re-bake static/archive/projection-error.json from raw/espn/
+make kickoffs   # add NFL kickoff times for new raw/espn/ weeks to raw/nfl/
+make fantasycast # score FantasyCast vs our sim by checkpoint (pulls the Pi's log)
 ```
 
 Preview with the `gaa` config in `.claude/launch.json` (serves `_site/` on
@@ -70,6 +74,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 | `weekly.json` | team-week | scoring periods, including playoff weeks |
 | `seasons.json` | team-season | `wins`, `medianWins`, `expectedWins`, `pointsFor` |
 | `champions.json`, `teams.json` | season | titles; the teamId ↔ abbrev crosswalk |
+| `fantasycast.json` | (object) | ESPN's win% against ours at four checkpoints (pregame, after early/late games, Monday only), 2018–2025 less 2022; not read by any page (`make fantasycast`) |
 | `projection-error.json` | (object) | what `/live/` simulates from: quantiles of scored − projected by position and projection, and same-game correlations, 2018–2025 (`make model`) |
 
 Managers are identified everywhere by a four-letter `abbrev` (KIER, BILL…), not
@@ -156,7 +161,8 @@ one, and it has already run.
 - `winProbability` is miscalibrated: it is Φ(margin / 0.62·RMS(points left)),
   a spread linear in what's left, ~2x too wide pregame and too narrow late.
   `/live/` shows it only for comparison; Win% is the simulation's
-  (`p-live.js` has the evidence).
+  (`p-live.js` has the evidence). It is too unsure before kickoff and too
+  sure in its tails late on Sunday; `R/fantasycast.R` measures both.
 - `bonusWin` is the *projected* median win, computed by fflr, not served.
 - `toPlay` counts starters whose game **has yet to kick off**, so it is 0 by
   mid-afternoon with games still running. A roster is done when its projection

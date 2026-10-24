@@ -8,7 +8,7 @@ REMOTE   := ~/services/gaa
 SSH      := ssh -p $(SSH_PORT)
 PORT     := 8899
 
-.PHONY: help history lineups positions model snapshot render serve trade deploy site config logs status clean
+.PHONY: help history lineups positions model kickoffs fantasycast snapshot render serve trade deploy site config logs status clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -25,6 +25,13 @@ positions: ## Re-bake static/archive/positions.json from raw/espn/ (no network)
 
 model: ## Re-bake static/archive/projection-error.json from raw/espn/ (no network)
 	Rscript R/bake-projection-error.R
+
+kickoffs: ## Add NFL kickoff times for new weeks in raw/espn/ to raw/nfl/ (network, no cookie)
+	Rscript R/snapshot-kickoffs.R
+
+fantasycast: ## Score ESPN's win% and ours -> static/archive/fantasycast.json (pulls the Pi's log; needs node)
+	rsync -rt -e '$(SSH)' $(HOST):$(REMOTE)/data/log/ _log/
+	Rscript R/fantasycast.R _log
 
 snapshot: ## Save raw ESPN payloads for past seasons (needs ESPN_S2 in the env)
 	@test -n "$$ESPN_S2" || { echo "set ESPN_S2 to the espn_s2 cookie value"; exit 1; }
