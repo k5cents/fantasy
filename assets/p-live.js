@@ -265,16 +265,28 @@ function median(width, t) {
    same payload -- but it is computed here rather than read, so the table can
    never disagree with the bars above it.)
 
-   By probability is settled from two different places, because ESPN only
-   supplies half of it. The matchup half is ESPN's own: `winProb` is the number
-   FantasyCast puts on the scoreboard, fetched by the updater and reported
-   here as given. The median half has no upstream equivalent -- ESPN has no
-   concept of a probability for a game it doesn't know the league plays -- so
-   it is simulated: SIMS finishes of the whole league, counted.
+   By probability is simulated, both games: SIMS finishes of the whole league,
+   counted. The median game has no upstream equivalent at all -- ESPN has no
+   concept of a game it doesn't know the league plays.
 
-   The same simulation also produces a matchup probability, which is NOT shown
-   while ESPN supplies one: it is the fallback for a live.json written by an
-   updater from before `winProb` was fetched. */
+   The matchup game used to be ESPN's own `winProb`, the number FantasyCast
+   shows, reported as given. It is still shown, beside ours, but no longer
+   used: it is miscalibrated, and in a way that can be reproduced exactly.
+   Checked 2026-10-23 against /data/log/ (weeks 5-7, 3,240 snapshots), every
+   FantasyCast number is Phi(margin / sigma) with
+       sigma = 0.62 x sqrt((R_home^2 + R_away^2) / 2)
+   where R is a roster's projected points still to come (log-log slope 0.98,
+   tight all afternoon). That is two mistakes, as a thread on it pointed out:
+   the spread is LINEAR in what's left -- player spreads added like
+   variances should be, and a half-played game assumed to keep half its
+   spread rather than ~0.71 of it -- so it is far too wide before kickoff and
+   too narrow by Monday night. Against 481 matchups since 2018 its pregame
+   sigma is ~59 points where the projected margin actually misses by an SD of
+   29, and favourites won more often than it said in every bin. (Averaging
+   the two squares where the variance of a difference wants their SUM
+   partly cancels the first mistake, which is why it is 2x and not the
+   thread's 3x.) The simulation adds misses as variances, with the same-game
+   correlations, and shrinks a game in progress as sqrt(left). */
 
 const SIMS = 20000;
 const SEED = 0x6aa5;   // fixed, so identical data never reshuffles the numbers
@@ -517,19 +529,14 @@ function outcomes(cut) {
   const pWin = S.sim ? S.sim.pWin : det.map((o) => (o.h2h > 0 ? 1 : 0));
   const pMed = S.sim ? S.sim.pMed : det.map((o) => (o.med > 0 ? 1 : 0));
 
-  /* ESPN's number wins wherever it exists, including on a settled week: the
-     column says FantasyCast, so it reports FantasyCast rather than quietly
-     substituting a second opinion. `ours` flags the rows where there was no
-     FantasyCast number to report. */
-  return S.rows.map((d, i) => {
-    const sim = d.opp == null ? null : pWin[i];
-    return {
-      ...det[i],
-      pWin: d.winProb ?? sim,
-      ours: d.winProb == null,
-      pMed: pMed[i],
-    };
-  });
+  /* Ours drives the table; ESPN's rides along for comparison, as given, and
+     is null on a payload from before the updater fetched it. */
+  return S.rows.map((d, i) => ({
+    ...det[i],
+    pWin: d.opp == null ? null : pWin[i],
+    espn: d.opp == null ? null : d.winProb,
+    pMed: pMed[i],
+  }));
 }
 
 /* Completed weeks plus this one, in the order the table opens in. */
@@ -591,9 +598,11 @@ function projected(scores, status) {
     ? `Every roster is finished, so nothing here is a projection any more &mdash; ${sofar}, settled.`
     : "Each week is worth two wins, the matchup and the median. " +
       `<strong>Record</strong> takes ${sofar} at face value: every roster scores its projection. ` +
-      "<strong>Win%</strong> is ESPN's FantasyCast number; the median game is the league's own " +
-      "invention, so <strong>Med%</strong> is simulated here. <strong>PW</strong> adds both onto " +
-      "the wins already banked.";
+      `<strong>Win%</strong> and <strong>Med%</strong> are ${fmt.int(SIMS)} simulated finishes ` +
+      "of the whole league. <strong>ESPN</strong> is FantasyCast's number for the matchup, for " +
+      "comparison: it sets its spread in proportion to the points left rather than their square " +
+      "root, so it undersells the favourite before kickoff and oversells them late. " +
+      "<strong>PW</strong> adds both of our games onto the wins already banked.";
 
   if (projTable) { projTable.update(rows); return; }
 
@@ -620,15 +629,16 @@ function projected(scores, status) {
       { key: "pf", label: "PF", num: true,
         help: "Points scored so far plus this week's projection",
         cell: (r) => fmt.pts(r.pf) },
-      /* ESPN's number, reported as given. On the rare payload without one it
-         falls back to the simulation and says so rather than passing our
-         guess off as theirs. */
       { key: "pWin", label: "Win%", num: true,
-        help: "ESPN's own win probability, the number FantasyCast shows",
-        cell: (r) => r.pWin == null ? "—"
-          : r.ours ? `<span style="color:var(--muted)" title="ESPN published none — simulated here">` +
-                     `${fmt.pct(r.pWin)}</span>`
-          : fmt.pct(r.pWin) },
+        help: `Chance of winning the matchup: ${fmt.int(SIMS)} simulated finishes, player by ` +
+              "player, from how far ESPN's projections have missed since 2018",
+        cell: (r) => r.pWin == null ? "—" : fmt.pct(r.pWin) },
+      // muted: a second opinion, and one known to be miscalibrated
+      { key: "espn", label: "ESPN", num: true,
+        help: "FantasyCast's win probability, as ESPN serves it. Its spread is too wide " +
+              "before kickoff and too narrow late in the week",
+        cell: (r) => r.espn == null ? "—"
+          : `<span style="color:var(--muted)">${fmt.pct(r.espn)}</span>` },
       { key: "pMed", label: "Med%", num: true,
         help: `Chance of clearing the median. ESPN publishes none, so this is ${fmt.int(SIMS)} ` +
               "simulated finishes of the whole league, counted",

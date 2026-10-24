@@ -153,6 +153,10 @@ one, and it has already run.
 
 - `winProbability` lives on the **`mMatchupScore`** view only — `mScoreboard`,
   which `fflr::live_scoring()` uses, does not carry it.
+- `winProbability` is miscalibrated: it is Φ(margin / 0.62·RMS(points left)),
+  a spread linear in what's left, ~2x too wide pregame and too narrow late.
+  `/live/` shows it only for comparison; Win% is the simulation's
+  (`p-live.js` has the evidence).
 - `bonusWin` is the *projected* median win, computed by fflr, not served.
 - `toPlay` counts starters whose game **has yet to kick off**, so it is 0 by
   mid-afternoon with games still running. A roster is done when its projection
