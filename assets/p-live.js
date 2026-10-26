@@ -212,6 +212,12 @@ function matchups(width, t) {
     y: { axis: null, domain: [0, 1.12] },
     fy: { axis: null, domain: S.matchups, padding: 0.14 },
     marks: [
+      /* Bars first, humps over them: a trailing roster's hump starts where its
+         own bar ends and runs across the leader's, and that overlap is the
+         part of the game still to be decided. Drawn the other way round, the
+         leader's bar hid it. */
+      Plot.rect(S.rows, { ...row, x1: 0, x2: "scored", y1, y2: (d) => y1(d) + BAR,
+        fill: (d) => ownerColor(d.abbrev), rx: 2 }),
       ...(sim ? [
         Plot.areaY(sim.h2hHist, {
           ...row, x: "x", y1: "lo", y2: (d) => d.lo + d.h,
@@ -224,8 +230,6 @@ function matchups(width, t) {
           stroke: (d) => ownerColor(d.abbrev), strokeOpacity: 0.8, strokeWidth: 1.25,
         }),
       ] : []),
-      Plot.rect(S.rows, { ...row, x1: 0, x2: "scored", y1, y2: (d) => y1(d) + BAR,
-        fill: (d) => ownerColor(d.abbrev), rx: 2 }),
       // in the owner's colour: before kickoff the bars are empty, and this is
       // the only thing saying which hump is whose
       Plot.text(S.rows, { ...row, x: 0, y: mid, text: "abbrev", textAnchor: "end",
