@@ -4,8 +4,7 @@ desc: Strength of schedule in the GAA fantasy football league: every team's reco
 script: p-schedule.js
 -->
 <div class="page-head">
-  <div class="eyebrow" id="eyebrow">Schedule</div>
-  <h1>Who you drew</h1>
+  <h1>Schedule <span class="meta" id="meta"></span></h1>
 </div>
 
 <div class="sticky-bar sched-bar">
@@ -16,11 +15,8 @@ script: p-schedule.js
 <p class="card-note" id="median-note" hidden></p>
 
 <section>
-  <h2>Every team, every schedule</h2>
+  <h2>Schedule swap</h2>
   <div class="card">
-    <p class="card-note">Each row is a team; each column is the schedule it
-      plays. The outlined diagonal is what actually happened. Where the
-      schedule meets its own owner, the team plays that owner instead.</p>
     <div class="chart scroll-x" id="swap"></div>
   </div>
   <div class="card">
@@ -31,39 +27,20 @@ script: p-schedule.js
 <section>
   <h2>Week by week</h2>
   <div class="card">
-    <p class="card-note" id="weeks-note"></p>
+    <p class="loading card-note" id="weeks-note" hidden></p>
     <div class="chart scroll-x" id="weeks"></div>
   </div>
 </section>
 
 <section>
-  <h2>Who you played, and when</h2>
+  <h2>Points against</h2>
   <div class="card"><div class="chart" id="drew"></div></div>
 </section>
-<p class="rec-note">
-  Points against, split in two. <strong>Who you drew</strong>: how much more
-  the opponents you drew score than the rest of the league, which comes down
-  to who you happen to play twice. <strong>When you drew them</strong>: how far
-  above their own average they scored in the week they played you. The tick is
-  the sum. In every season since 2015 the draw has been worth at most about
-  three points a game, and the timing several times that. A hard schedule mostly
-  means running into people on their good weeks.
-</p>
 
 <section>
-  <h2>Every season</h2>
+  <h2>Every completed season</h2>
   <div class="card">
     <div id="alltime-toggle"></div>
     <div class="table-wrap"><table id="alltime"></table></div>
   </div>
 </section>
-<p class="rec-note">
-  <strong>Luck</strong> is actual wins minus the average over all of a
-  season&rsquo;s schedules: how much the draw moved a record, given the
-  scores. It is not the same as the Luck on <a href="/standings/">Standings</a>,
-  which compares a record with how the team ranked each week. The median game
-  is the same on any schedule, so it never moves this number, only the records
-  beside it. Records count the median game from 2022, when the league started
-  playing it, unless the switch above says otherwise. Completed seasons only,
-  regular season only; the season picker doesn't apply here.
-</p>

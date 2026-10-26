@@ -18,12 +18,12 @@ const bestWeek = d3.max(seasons, (d) => d.best);
 const bestWeekTeam = seasons.find((d) => d.best === bestWeek);
 
 const tile = (k, v, n) =>
-  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ""}</div>`;
 
 document.getElementById("tiles").innerHTML = [
   tile("Seasons", years.length, `${years[0]}–${years.at(-1)}`),
   tile("Matchups", fmt.int(games), "regular season"),
-  tile("Managers", Object.keys(OWNERS).length, "have played at least one season"),
+  tile("Managers", Object.keys(OWNERS).length),
   tile("Most titles", `${mostTitles[0][1]}`, `${mostTitles.filter((t) => t[1] === mostTitles[0][1]).map((t) => t[0]).join(", ")}`),
   tile("Best week", fmt.pts(bestWeek), `${bestWeekTeam.abbrev}, ${bestWeekTeam.seasonId}`),
 ].join("");

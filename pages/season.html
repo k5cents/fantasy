@@ -4,8 +4,7 @@ desc: Week-by-week scoring, expected wins and luck for the current GAA season.
 script: p-season.js
 -->
 <div class="page-head">
-  <div class="eyebrow" id="eyebrow">Current season</div>
-  <h1>The season so far</h1>
+  <h1>Season <span class="meta" id="meta"></span></h1>
 </div>
 
 <div id="banner"></div>
@@ -19,7 +18,7 @@ script: p-season.js
 </section>
 
 <section>
-  <h2>Wins you earned</h2>
+  <h2>Expected wins</h2>
   <div class="card">
     <div id="wins-toggle"></div>
     <div class="chart" id="wins"></div>
@@ -27,7 +26,7 @@ script: p-season.js
 </section>
 
 <section>
-  <h2>For and against</h2>
+  <h2>PF vs PA</h2>
   <div class="card"><div class="chart" id="scatter"></div></div>
 </section>
 

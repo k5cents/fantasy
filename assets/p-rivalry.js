@@ -53,7 +53,7 @@ const led = ({ a, b, t }) => (b > a ? [b, a, t] : [a, b, t]);
 const when = (g) => `${g.seasonId} wk ${g.week}`;
 const score = (g) => `${A} ${fmt.pts(g.a)}–${fmt.pts(g.b)} ${B}`;
 const tile = (k, v, n) =>
-  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ""}</div>`;
 const chip = (x) => ownerTag(x);
 
 if (!games.length) {
@@ -82,10 +82,6 @@ if (games.length) {
   const po = tally(post);
   const lead = leads(series);
   const avg = d3.mean(reg.length ? reg : games, (g) => g.margin);
-  const first = games[0];
-
-  document.getElementById("eyebrow").textContent =
-    `Rivalry · ${games.length} meeting${games.length === 1 ? "" : "s"} since ${first.seasonId}`;
 
   document.getElementById("tiles").innerHTML = [
     tile("Series", lead ? `${lead} ${fmt.rec(...led(series))}` : fmt.rec(series.a, series.b, series.t),

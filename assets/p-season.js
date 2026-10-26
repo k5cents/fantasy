@@ -289,7 +289,7 @@ function absorb({ status, scores }) {
   }), (d) => d.abbrev).map(([, o]) => o);
 
   if (status?.season) {
-    document.getElementById("eyebrow").textContent = throughWeek(status, scores);
+    document.getElementById("meta").textContent = throughWeek(status, scores);
   }
 
   if (!scores?.length) {

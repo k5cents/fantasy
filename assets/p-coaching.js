@@ -14,20 +14,18 @@ const signed = (v, digits = 1) =>
   `<span style="color:${v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : "inherit"}">` +
   `${v > 0 ? "+" : ""}${v.toFixed(digits)}</span>`;
 const tile = (k, v, n) =>
-  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ""}</div>`;
 const when = (d) => `${d.seasonId} wk ${d.scoringPeriodId}`;
-
-document.getElementById("eyebrow").textContent = `${FIRST}–${seasons.at(-1)} · regular season`;
 
 /* ── league tiles ───────────────────────────────────────────────────────── */
 
 const all = coachingSummary(lineups);
 document.getElementById("tiles").innerHTML = [
-  tile("League efficiency", pct(all.eff), `of the best possible lineup, ${all.games.toLocaleString()} team-weeks`),
-  tile("Left on the bench", fmt.pts(all.left), "points per team, per week"),
+  tile("League efficiency", pct(all.eff), "of optimal"),
+  tile("Left on the bench", fmt.pts(all.left), "per team-week"),
   tile("vs ESPN autopilot", signed(all.vsAuto),
-    `per week · lineups overrode ESPN ${pct(all.overrode, 0)} of the time and were right on ${pct(all.rightCalls, 0)}`),
-  tile("Lineup losses", all.lineupLosses, "games the best lineup would have won"),
+    `per team-week · overrode ${pct(all.overrode, 0)}, right ${pct(all.rightCalls, 0)}`),
+  tile("Lineup losses", all.lineupLosses),
   tile("Perfect lineups", all.perfect, `${pct(all.perfect / all.games)} of team-weeks`),
 ].join("");
 
@@ -38,7 +36,7 @@ const lastSeason = seasons.at(-1);
 const lastWeek = d3.max(lineups.filter((d) => d.seasonId === lastSeason), (d) => d.scoringPeriodId);
 const week = lineups.filter((d) => d.seasonId === lastSeason && d.scoringPeriodId === lastWeek);
 if (week.length && week[0].live) {
-  document.getElementById("week-title").textContent = `${lastSeason} week ${lastWeek} report card`;
+  document.getElementById("week-title").textContent = `${lastSeason} week ${lastWeek}`;
   document.getElementById("week-section").hidden = false;
   sortableTable("#week", {
     sort: "eff",

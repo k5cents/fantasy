@@ -4,8 +4,7 @@ desc: Score a GAA trade against the league's real rosters and lineup rules — b
 script: p-trade.js
 -->
 <div class="page-head">
-  <div class="eyebrow" id="eyebrow">Trade machine</div>
-  <h1>Trade</h1>
+  <h1>Trade <span class="meta" id="meta"></span></h1>
 </div>
 
 <div class="sticky-bar trade-bar">
@@ -18,7 +17,6 @@ script: p-trade.js
 <div class="trade-settings">
   <div class="setting"><span class="k">Weeks</span><div id="span"></div></div>
   <div class="setting"><span class="k">Waiver baseline</span><div id="baseline"></div></div>
-  <p class="setting-note" id="settings-note"></p>
 </div>
 
 <section class="trade-pick">
@@ -38,5 +36,4 @@ script: p-trade.js
   <div class="tiles" id="tiles"></div>
   <div class="card" id="weekly-card"><div class="chart" id="weekly"></div></div>
   <div class="card"><div class="table-wrap"><table id="detail"></table></div></div>
-  <p class="trade-note" id="method"></p>
 </section>

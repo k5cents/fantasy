@@ -43,7 +43,7 @@ function render({ status, standings, sim, scores, odds: oddsHistory, schedule })
   }
 
   if (status?.season) {
-    document.getElementById("eyebrow").textContent = throughWeek(status, scores);
+    document.getElementById("meta").textContent = throughWeek(status, scores);
   }
 
   /* Cumulative columns: complete weeks only, never the one still on the field.
@@ -224,9 +224,8 @@ function render({ status, standings, sim, scores, odds: oddsHistory, schedule })
     trendCard.querySelector(".odds-note")?.remove();
     if (firstSeen.size < 3) {
       trendCard.insertAdjacentHTML("afterbegin",
-        `<p class="loading odds-note" style="margin:0 0 .5rem;padding:0">ESPN only publishes its latest odds, ` +
-        `so this is recorded as the season goes &mdash; a new point each time ESPN reruns its ` +
-        `simulation, starting ${d3.timeFormat("%B %-d")(d3.min(trend, (d) => d.t))}.</p>`);
+        `<p class="loading odds-note" style="margin:0 0 .5rem;padding:0">Recorded since ` +
+        `${d3.timeFormat("%B %-d")(d3.min(trend, (d) => d.t))}; ESPN serves only its latest odds.</p>`);
     }
 
     const stamp = d3.timeFormat("%a %b %-d, %-I:%M %p");

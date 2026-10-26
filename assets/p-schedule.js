@@ -264,25 +264,19 @@ function notes() {
   const on = medianOn();
   const msg = on && S.season < MEDIAN_FROM
     ? `The league didn't play a median game until ${MEDIAN_FROM}. These ${S.season} records count one anyway, so they won't match that year's standings.`
-    : !on && S.season >= MEDIAN_FROM
-      ? "Head to head only. The standings also count a win or loss against the weekly median."
-      : "";
+    : "";
   note.textContent = msg;
   note.hidden = !msg;
 
   const weeks = M.weeks.length;
-  document.getElementById("eyebrow").textContent = M.live
+  document.getElementById("meta").textContent = M.live
     ? (weeks ? `${S.season} · through week ${M.weeks.at(-1)}` : `${S.season} · no games played yet`)
     : `${S.season} · final`;
 
-  const left = grid.some((c) => !c.played);
-  document.getElementById("weeks-note").textContent =
-    "Each cell is that week's opponent, filled by the opponent's PF+ " +
-    (M.live ? "so far" : "for the season") +
-    " (points per game as a percentage of the league's; 100 is average). " +
-    (left ? "Played weeks show the result. " : "") +
-    (left ? "The last two columns average the opponents played and still to play." : "The last column averages them.") +
-    (thin() ? ` ${thin()}` : "");
+  // the cells and columns explain themselves on hover; only a thin sample is worth saying
+  const wn = document.getElementById("weeks-note");
+  wn.textContent = thin();
+  wn.hidden = !thin();
 }
 
 pick.addEventListener("change", () => {

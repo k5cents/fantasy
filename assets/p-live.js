@@ -6,7 +6,7 @@
    window is open and hourly the rest of the week. */
 
 import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt,
-         sortableTable, seasonRecords, playedScores, weeksThrough,
+         sortableTable, seasonRecords, playedScores,
          stampSynced } from "./app.js";
 
 const d3 = globalThis.d3;
@@ -620,21 +620,7 @@ function projected(scores, status) {
 
   const rows = project(scores, status);
   const n = S.rows.length, cut = cutOf(n);
-  const through = weeksThrough(status, scores);
-  const sofar = through
-    ? `the ${through} completed week${through === 1 ? "" : "s"} plus this one`
-    : "this week alone, nothing else being in the books yet";
-
-  el("proj-note").innerHTML = S.allFinal
-    ? `Every roster is finished, so nothing here is a projection any more &mdash; ${sofar}, settled.`
-    : "Each week is worth two wins, the matchup and the median. " +
-      `<strong>Record</strong> takes ${sofar} at face value: every roster scores its projection. ` +
-      `<strong>Win%</strong> and <strong>Med%</strong> are ${fmt.int(SIMS)} simulated finishes ` +
-      "of the whole league. <strong>ESPN</strong> is FantasyCast's number for the matchup, for " +
-      "comparison: it sets its spread in proportion to the points left rather than their square " +
-      "root, so it undersells the favourite before kickoff and oversells them late. " +
-      "<strong>PW</strong> adds both of our games onto the wins already banked, and the bar " +
-      "beside it is how this week's two could land: none, one or both.";
+  el("proj-note").textContent = "";
 
   if (projTable) { projTable.update(rows); return; }
 
@@ -715,9 +701,9 @@ const note = (cls, html) =>
 
 function chrome(status) {
   if (status?.season) {
-    el("eyebrow").textContent =
+    el("meta").textContent =
       `${status.season} · week ${status.week}` +
-      (S.allFinal ? " · final" : S.started ? " · in progress" : " · not started");
+      (S.allFinal ? " · final" : S.started ? "" : " · not started");
   }
 
   el("banner").innerHTML =
@@ -727,43 +713,6 @@ function chrome(status) {
     : status?.mode === "offseason"
       ? note("badge", "Offseason — no games to show.")
       : "";
-
-  el("matchups-note").innerHTML = S.allFinal
-    ? "Every roster is finished: the bars are the final scores."
-    : "Bars are points banked. Each game's two rosters are drawn over each other as " +
-      `${fmt.int(SIMS)} simulated finishes apiece, <strong>filled</strong> where the finish won ` +
-      "the matchup and faint where it lost, so the filled share is the Win% on the right. Where " +
-      "the humps overlap, the game is still open.";
-
-  el("median-note").innerHTML = S.allFinal
-    ? "The dashed line is the week's median; the bars past it took the second win."
-    : `Bars are points banked. Each hump is ${fmt.int(SIMS)} simulated finishes for that roster, ` +
-      "<strong>filled</strong> where the finish cleared the median and faint where it didn't, so the " +
-      "filled share is the percentage on the right. The median is itself still moving: the band is " +
-      "where it lands four times in five. " +
-      (S.sim?.byPlayer
-        ? "Each starter still to play is drawn from how far players at his position and projection " +
-          `have missed ESPN's number since ${S.model.seasons[0]}, and players in the same NFL game ` +
-          "move together as they have. How a game in progress splits is still an assumption."
-        : "Player-level data is unavailable, so rosters are drawn whole: the widths are measured " +
-          "across the league, but not by position.");
-
-  const left = d3.sum(S.rows, (d) => d.toPlay);
-  const tile = (k, v, n) =>
-    `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
-
-  el("tiles").innerHTML = [
-    tile("Points scored", fmt.pts(d3.sum(S.rows, (d) => d.scored)), "league-wide, so far"),
-    tile("Yet to play", left, left === 1 ? "starter" : "starters"),
-    tile("Rosters finished", `${S.rows.filter((d) => d.final).length}/${S.rows.length}`,
-         S.allFinal ? "week complete" : "projections still moving"),
-    tile("Closest game", closest(), "projected margin"),
-  ].join("");
-}
-
-function closest() {
-  const best = d3.least(S.rows, (d) => Math.abs(d.projMargin));
-  return best ? fmt.pts(Math.abs(best.projMargin)) : "—";
 }
 
 /* ── wiring ──────────────────────────────────────────────────────────────── */

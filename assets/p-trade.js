@@ -210,20 +210,6 @@ const BASELINES = [
   { value: "3", label: "3rd best", help: "A conservative waiver wire" },
 ];
 
-/** One line under the settings saying what they add up to, in words. */
-function settingsNote() {
-  const b = Number(baselineNow());
-  const weeks = S.span === "played"
-    ? `Actual points for ${spanLabel("played")}, with each roster as it stood that week.`
-    : `ESPN's projections for ${spanLabel(S.span)}.`;
-  const base = S.span === "played"
-    ? "Hindsight is rosters only: in hindsight the best available player is whoever happened to have a big week."
-    : b === 0
-    ? "Rosters only: a slot nobody can fill that week counts as 0."
-    : `Any lineup can also start the ${["", "best", "second-best", "third-best"][b]} available player at each position, so a trade has to beat the waiver wire.`;
-  el("settings-note").textContent = `${weeks} ${base}`;
-}
-
 /** Grey out the baseline in hindsight, rather than hide it, so the setting
  *  someone chose is still visibly there to come back to. */
 function lockBaseline() {
@@ -237,7 +223,6 @@ function lockBaseline() {
 
 function onSetting() {
   lockBaseline();
-  settingsNote();
   drawSummary();
   syncURL();
 }
@@ -382,7 +367,6 @@ function drawResult() {
   if (multi) S.chart ? S.chart.redraw() : (S.chart = responsive(el("weekly"), drawWeekly));
 
   drawDetail(R, teams);
-  el("method").innerHTML = methodNote(R);
 
   drawSummary();
 }
@@ -427,28 +411,6 @@ function drawDetail(R, teams) {
     "</tbody>";
 }
 
-/** The fine print, for the settings this result was actually scored with --
- *  which needn't be the ones on screen, if they've been changed since. */
-function methodNote(R) {
-  const b = R.baseline;
-  const points = R.actual
-    ? "the points each player actually scored, with each roster as it stood that week"
-    : "ESPN&rsquo;s own weekly projections";
-  const base = b > 0
-    ? ` Every lineup, before and after, may also start one stand-in per position: the ${["", "best", "second-best", "third-best"][b]} ` +
-      "available player that week, from today&rsquo;s most-rostered free agents and waivers " +
-      "(marked <em class=\"standin-key\">waiver</em> in the table). A stand-in is on both sides of the comparison, " +
-      "so it only matters where a roster would otherwise start someone worse &mdash; a lone QB on bye, a hurt kicker. " +
-      "Today&rsquo;s waiver wire is a guess at later weeks&rsquo;, not a forecast, and the roster spot a pickup costs is ignored."
-    : " Only rostered players count, so a slot nobody on the roster can fill that week scores 0.";
-  const caveat = R.actual
-    ? " Hindsight flatters the waiver baseline: it picks whichever free agent happened to score best."
-    : " Projections weeks out are rougher than this week&rsquo;s.";
-  return `Scored by <a href="https://github.com/k5cents/fflr">fflr</a>&rsquo;s <code>evaluate_trade()</code>: ` +
-    `for each week, both teams&rsquo; best legal starting lineup under this league&rsquo;s roster settings, from ${points}, ` +
-    `with and without the trade. Points, not wins.${base}${caveat}`;
-}
-
 /** Each side's change in projected starting points, week by week. Bars rather
  *  than lines: the weeks are separate lineups, not a trend, and a bye week is
  *  one bar standing apart from its neighbours, which a line would smooth over. */
@@ -478,14 +440,14 @@ function drawWeekly(width, t) {
 
 /* ── start ───────────────────────────────────────────────────────────────── */
 
-function eyebrow(L) {
+function headMeta(L) {
   const bits = [L.season, `week ${L.week}`];
   const deadline = parseStamp(L.deadline);
   if (deadline) {
     const day = deadline.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     bits.push(deadline < new Date() ? `trade deadline passed ${day}` : `trade deadline ${day}`);
   }
-  el("eyebrow").textContent = bits.join(" · ");
+  el("meta").textContent = bits.join(" · ");
 }
 
 async function init() {
@@ -502,7 +464,7 @@ async function init() {
   const L = S.league;
   S.teams = [...new Set(L.players.map((p) => p.abbrev))].sort();
   S.byId = new Map(L.players.map((p) => [p.playerId, p]));
-  eyebrow(L);
+  headMeta(L);
   restore();
 
   // Only the spans that mean something this week: "next 4" is dropped when
@@ -522,7 +484,6 @@ async function init() {
   segmented(el("span"), spans, (v) => { S.span = v; onSetting(); }, S.span);
   segmented(el("baseline"), BASELINES, (v) => { S.baseline = v; onSetting(); }, S.baseline);
   lockBaseline();
-  settingsNote();
 
   for (const side of ["give", "receive"]) {
     el(`team-${side}`).addEventListener("click", (e) => {

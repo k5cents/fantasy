@@ -1,4 +1,4 @@
-import { ownerColor, ownerTag, loadJSON, fmt, fail, parseStamp } from "./app.js";
+import { ownerColor, ownerTag, loadJSON, fmt, fail } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -16,18 +16,6 @@ try {
     loadJSON("/data/status.json", { fresh: true }),
     loadJSON("/data/live.json", { fresh: true }).catch(() => null),
   ]);
-  const line = document.getElementById("status-line");
-  if (status.status === "sleep" || status.status === "offseason") {
-    // `updated` is the loop's heartbeat and moves every few minutes all winter;
-    // `changed` is when a number last actually moved, which is what this line
-    // has always meant. Raw ISO with an offset was never for reading, either.
-    const at = parseStamp(status.changed ?? status.updated);
-    line.textContent = at ? `Offseason · last updated ${fmt.span(Date.now() - at)} ago`
-                          : "Offseason";
-  } else {
-    line.textContent = `${status.season} · week ${status.week}`;
-  }
-
   if (Array.isArray(live) && live.length) {
     // Before kickoff every score is 0, so the projection is the only number
     // worth showing; once anyone has scored, the score is.
@@ -55,7 +43,7 @@ try {
     document.getElementById("live-strip").hidden = false;
   }
 } catch {
-  // no updater yet -- leave the eyebrow as the league name and the strip hidden
+  // no updater yet -- leave the strip hidden
 }
 
 /* ── reigning champion ──────────────────────────────────────────────────── */
@@ -83,12 +71,12 @@ const titleCounts = [...d3.rollup(champs, (v) => v.length, (d) => d.champion)]
   .sort((a, b) => b[1] - a[1]);
 
 const tile = (k, v, n) =>
-  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ""}</div>`;
 
 document.getElementById("tiles").innerHTML = [
   tile("Seasons", years.length, `${years[0]}–${years.at(-1)}`),
   tile("Games", fmt.int(d3.sum(seasons, (d) => d.games) / 2), "regular season"),
-  tile("Points scored", fmt.int(d3.sum(seasons, (d) => d.pointsFor)), "by everyone, ever"),
+  tile("Points scored", fmt.int(d3.sum(seasons, (d) => d.pointsFor))),
   // three owners are tied on titles; naming just the first would be arbitrary
   tile("Most titles", titleCounts[0][1],
        titleCounts.filter((t) => t[1] === titleCounts[0][1]).map((t) => t[0]).join(", ")),

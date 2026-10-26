@@ -3,13 +3,12 @@ title: About — GAA
 desc: Where the data comes from, how it updates, and what the asterisks mean.
 -->
 <div class="page-head">
-  <div class="eyebrow">Colophon</div>
-  <h1>How this works</h1>
+  <h1>About</h1>
 </div>
 
 <div class="prose">
 <section>
-  <h2>Where the numbers come from</h2>
+  <h2>Data</h2>
   <p>
     Current-season data is pulled from ESPN&rsquo;s fantasy API with
     <a href="https://github.com/k5cents/fflr">fflr</a>, an R package that wraps
@@ -25,7 +24,7 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
 </section>
 
 <section>
-  <h2>The archive is the only copy</h2>
+  <h2>Archive</h2>
   <p>
     ESPN no longer serves this league&rsquo;s early seasons. Requests for 2015
     through 2017 return <code>404</code>, and 2018 returns <code>401</code> &mdash;
@@ -39,7 +38,7 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
 </section>
 
 <section>
-  <h2>2022 is corrected</h2>
+  <h2>2022</h2>
   <p>
     Before the 2023 season ESPN changed kicker scoring to per-yard and
     recomputed 2022 under the new rules. That flipped exactly one game: week 1,
@@ -70,7 +69,7 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
 </section>
 
 <section>
-  <h2>Two kinds of week</h2>
+  <h2>Playoff weeks</h2>
   <p>
     Playoff matchups span two NFL weeks and combine their points. Anything about
     <em>scoring</em> on this site is grouped by NFL week; anything about
@@ -93,6 +92,41 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
     only &mdash; and it is computed per week. During live games the median is
     based on <em>projected</em> scores and can move until the last game ends.
   </p>
+</section>
+
+<section>
+  <h2>Terms</h2>
+  <p>
+    Regular season only unless a page says otherwise, including the current
+    season through its last completed week. Lineup numbers start in 2018;
+    ESPN kept no benches before that.
+  </p>
+  <ul>
+    <li><strong>PF+</strong> &mdash; points per game as a percentage of that
+      season&rsquo;s league average; 100 is average. <strong>σ</strong> is
+      standard deviations from the same average. Both compare to the season,
+      because league size (8 or 10) and scoring rules drift.</li>
+    <li><strong>Optimal</strong> &mdash; the best legal lineup from the roster
+      that week, in hindsight. <strong>Efficiency</strong> is points scored as
+      a share of it; <strong>Coach+</strong> is efficiency against that
+      season&rsquo;s league average.</li>
+    <li><strong>vs Auto</strong> &mdash; your lineup against the one
+      ESPN&rsquo;s projections would have started, both scored on what
+      happened. <strong>Overrode</strong> is how often you went your own way,
+      <strong>Right</strong> how often that paid off.</li>
+    <li><strong>Lineup loss</strong> &mdash; a game lost that the optimal
+      lineup would have won.</li>
+    <li><strong>FLEX</strong> (Positions) &mdash; the RB, WR or TE
+      ESPN&rsquo;s projections would have put there, bench included. Other
+      positions count started players by position, not slot.</li>
+    <li><strong>Schedule luck</strong> &mdash; actual wins minus the average
+      over every team&rsquo;s schedule that season. Different from Luck on
+      Standings, which is wins minus xW. Points against splits into
+      <em>who</em> you drew and <em>when</em>: the draw has been worth at most
+      about three points a game in any season, the timing several times that.</li>
+    <li>2022 lineup numbers use ESPN&rsquo;s re-scored kicker points, the only
+      version it still has.</li>
+  </ul>
 </section>
 
 <section>
@@ -123,7 +157,7 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
 </section>
 
 <section>
-  <h2>What isn&rsquo;t here</h2>
+  <h2>Last place</h2>
   <p>
     Last place &mdash; &ldquo;The Griz&rdquo; &mdash; isn&rsquo;t listed.
     The constitution defines it through the consolation ladder, and recovering
@@ -133,7 +167,7 @@ desc: Where the data comes from, how it updates, and what the asterisks mean.
 </section>
 
 <section>
-  <h2>Built with</h2>
+  <h2>Stack</h2>
   <p>
     R for the data, <a href="https://observablehq.com/plot/">Observable Plot</a>
     for the charts, and a static page served from a Raspberry Pi &mdash; plus

@@ -37,7 +37,7 @@ const signed = (v, digits = 1) =>
   `<span style="color:${v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : "inherit"}">` +
   `${v > 0 ? "+" : ""}${v.toFixed(digits)}</span>`;
 const tile = (k, v, n) =>
-  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ""}</div>`;
 const record = (rows) => {
   const w = rows.filter((r) => r.outcome === "WIN").length;
   const l = rows.filter((r) => r.outcome === "LOSS").length;
@@ -109,16 +109,12 @@ const rankOf = (key) =>
 if (mine.length) {
   const rec = record(mine);
   const xw = d3.sum(mine, (d) => d.expectedWins);
-  const years = mySeasons.map((s) => s.seasonId);
   const titles = mySeasons.filter((s) => s.result === "champion");
   const finals = mySeasons.filter((s) => s.result === "runner-up").length;
   // finishes and title odds only mean something once a season is over
   const done = mySeasons.filter((s) => !s.live);
   const titlesExp = d3.sum(done, (s) => 1 / s.teams);
   const firsts = done.filter((s) => s.finish === 1).map((s) => s.seasonId);
-
-  document.getElementById("eyebrow").textContent =
-    `Manager · ${d3.min(years)}–${d3.max(years)} · ${years.length} season${years.length === 1 ? "" : "s"}`;
 
   document.getElementById("tiles").innerHTML = [
     tile("Record", fmt.rec(rec.w, rec.l, rec.t),

@@ -5,12 +5,10 @@ const d3 = globalThis.d3;
 
 const rows = await loadPositions().catch((e) => { fail("#season", e); throw e; });
 
-const FIRST = d3.min(rows, (d) => d.seasonId);
 const seasons = [...new Set(rows.map((d) => d.seasonId))].sort();
 const lastSeason = seasons.at(-1);
 const lastSeasonLive = rows.some((d) => d.seasonId === lastSeason && d.live);
 
-document.getElementById("eyebrow").textContent = `${FIRST}–${seasons.at(-1)} · regular season`;
 document.getElementById("season-title").textContent =
   `${lastSeason}${lastSeasonLive ? " so far" : ""}`;
 

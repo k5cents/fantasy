@@ -4,34 +4,27 @@ desc: Live scoreboard for the current GAA week — scores, what each roster stil
 script: p-live.js
 -->
 <div class="page-head">
-  <div class="eyebrow" id="eyebrow">This week</div>
-  <h1>Live</h1>
+  <h1>Live <span class="meta" id="meta"></span></h1>
 </div>
 
 <div id="banner"></div>
 
 <section>
-  <div class="tiles" id="tiles"></div>
-</section>
-
-<section>
   <h2>Matchups</h2>
   <div class="card">
-    <p class="loading" id="matchups-note" style="margin:0 0 .75rem;padding:0"></p>
     <div class="chart" id="matchups"></div>
   </div>
 </section>
 
 <section>
-  <h2>The median race</h2>
+  <h2>Median</h2>
   <div class="card">
-    <p class="loading" id="median-note" style="margin:0 0 .75rem;padding:0"></p>
     <div class="chart" id="median"></div>
   </div>
 </section>
 
 <section>
-  <h2>If the projections hold</h2>
+  <h2>Projected standings</h2>
   <div class="card">
     <p class="loading" id="proj-note" style="margin:0 0 .75rem;padding:0"></p>
     <div class="table-wrap"><table id="projected"></table></div>

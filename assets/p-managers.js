@@ -66,9 +66,7 @@ const card = (o) => `
 const active = owners.filter((o) => o.active);
 const former = owners.filter((o) => !o.active);
 
-document.getElementById("eyebrow").textContent =
-  `${owners.length} managers since ${d3.min(teams, (d) => d.seasonId)}`;
-document.getElementById("current-title").textContent = `In the league · ${current}`;
+document.getElementById("current-title").textContent = `Current · ${current}`;
 document.getElementById("current").innerHTML = active.map(card).join("");
 document.getElementById("former").innerHTML = former.map(card).join("");
 document.getElementById("former-section").hidden = !former.length;
