@@ -17,7 +17,6 @@ const POLL = { live: 60e3, rest: 5 * 60e3 };
 
 const S = {
   rows: [],       // one per team
-  segs: [],       // two per team: banked, then projected-remaining
   matchups: [],   // matchupId order, for the facet domain
   ranked: [],     // teams by projected total, for the median race
   sim: null,      // simulated finishes; null once there is nothing left to draw
@@ -84,90 +83,13 @@ function absorb(live, players, model) {
   S.started = d3.sum(rows, (d) => d.scored) > 0;
   S.allFinal = S.started && rows.every((d) => d.final);
 
-  /* Two segments per team. Both are always emitted, even at zero width:
-     dropping one would change what the stack transform computes positions
-     from, and a zero-width bar costs nothing. */
-  S.segs = rows.flatMap((d) => [
-    { ...d, kind: "banked", value: d.scored },
-    { ...d, kind: "left", value: d.remaining },
-  ]);
-
   S.sim = S.allFinal ? null : simulate();
 
   return true;
 }
 
-/* ── shared bar grammar ──────────────────────────────────────────────────
-   Both charts draw the same thing -- banked points solid, projected remainder
-   ghosted -- and differ only in how the rows are arranged. */
-
-const stack = (opts) =>
-  Plot.barX(S.segs, Plot.stackX({
-    x: "value",
-    // Series is banked-vs-left, NOT the owner: fill varies by owner, so
-    // leaving z to be inferred from fill would put both of a team's segments
-    // in one series and lose the ordering.
-    z: "kind",
-    order: ["banked", "left"],
-    fill: (d) => ownerColor(d.abbrev),
-    fillOpacity: (d) => (d.kind === "banked" ? 1 : 0.18),
-    stroke: (d) => ownerColor(d.abbrev),
-    strokeOpacity: (d) => (d.kind === "left" ? 0.5 : 0),
-    rx: 2,
-    ...opts,
-  }));
-
-/* Right-hand number columns, parked in the margin at a fixed x so they line
-   up as a column instead of tracking the end of each bar. */
-const cols = (rows, xMax, t, opts) => [
-  // what they have
-  Plot.text(rows, {
-    x: xMax, text: (d) => fmt.pts(d.scored), textAnchor: "end", dx: 38,
-    fontSize: 11, fontWeight: 700, fill: t.fg, ...opts,
-  }),
-  // What they might end up with -- muted, because it is a guess. On a roster
-  // that has finished it simply repeats the score, which is the signal that
-  // the roster is done; once they have ALL finished the column is nothing but
-  // repetition, so it goes away and the bars take the space back.
-  ...(S.allFinal ? [] : [Plot.text(rows, {
-    x: xMax, text: (d) => fmt.pts(d.proj), textAnchor: "end", dx: 84,
-    fontSize: 10, fill: t.muted, ...opts,
-  })]),
-];
-
-/* Room for the number columns: both, or just the score once the projection
-   column has nothing left to say. */
-const mright = () => (S.allFinal ? 50 : 92);
+// room for the abbrev labels, shared so both charts' axes line up
 const ML = 52;
-
-/* ── matchups ────────────────────────────────────────────────────────────── */
-
-function matchups(width, t) {
-  const rowH = width < 480 ? 23 : 27;
-  const mt = 8, mb = 30;
-  const height = S.matchups.length * (rowH * 2 + 16) + mt + mb;
-  const xMax = (d3.max(S.rows, (d) => d.proj) || 1) * 1.02;
-  const MR = mright();
-
-  const facet = { y: "slot", fy: "matchupId" };
-
-  return Plot.plot({
-    ...base(),
-    width, height,
-    marginLeft: ML, marginRight: MR, marginTop: mt, marginBottom: mb,
-    x: { domain: [0, xMax], grid: true, label: "Points →",
-         ticks: width < 480 ? 4 : 8 },
-    y: { axis: null, domain: [0, 1], padding: 0.28 },
-    fy: { axis: null, domain: S.matchups, padding: 0.22 },
-    marks: [
-      stack({ ...facet }),
-      Plot.text(S.rows, { ...facet, x: 0, text: "abbrev", textAnchor: "end",
-        dx: -8, fontSize: 11, fontWeight: 600, fill: t.fg }),
-      ...cols(S.rows, xMax, t, facet),
-      Plot.ruleX([0], { stroke: t.border }),
-    ],
-  });
-}
 
 /* ── median race ─────────────────────────────────────────────────────────── */
 
@@ -181,8 +103,8 @@ function lineOf(scores) {
 }
 
 /* One row per team: the points banked as a solid bar, exactly as on Matchups,
-   and then -- where Matchups ghosts in the projected remainder -- the spread of
-   simulated finishes that projection stands for. Each hump is that roster's
+   and then the spread of simulated finishes the projected remainder stands
+   for. Each hump is that roster's
    SIMS finishes, split by how the median game came out in the same draw: the
    filled part cleared it, the faint part did not, so the filled share of a
    hump IS the Med% printed beside it.
@@ -247,6 +169,73 @@ function median(width, t) {
         ...(narrow ? [] : [Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.proj),
           dx: 84, fontSize: 10, fill: t.muted })]),
         Plot.text(S.rows, { ...num, text: (d) => fmt.pct(sim.pMed[d.i]),
+          dx: narrow ? 80 : 122, fontSize: 10, fontWeight: 600, fill: t.fg }),
+      ]),
+      Plot.ruleX([0], { stroke: t.border }),
+    ],
+  });
+}
+
+/* ── matchups ────────────────────────────────────────────────────────────
+
+   Matchups in the median race's grammar. One row per game, both rosters'
+   simulated finishes laid over each other in their owners' colours, each hump
+   filled where that draw WON the matchup and faint where it lost -- so the
+   filled share of a hump is the Win% beside it, as the median race's is Med%.
+   Where the two overlap is where the game is still a game.
+
+   The banked bars sit side by side under the humps, the leader on top. This
+   replaced a stacked bar per roster, banked solid and projection ghosted
+   (2026-10-26): the ghost said where a roster was headed but not how sure,
+   which is the whole question in a close game. Heights are shared within a game (see `simulate()`), not across
+   games. */
+function matchups(width, t) {
+  const narrow = width < 480;
+  const rowH = narrow ? 66 : 84;
+  const mt = 10, mb = 30;
+  const height = S.matchups.length * rowH + mt + mb;
+  const sim = S.sim;
+  const xMax = Math.max(sim?.xMax ?? 0, d3.max(S.rows, (d) => d.proj) || 1) * 1.02;
+  const MR = S.allFinal ? 50 : narrow ? 92 : 134;
+  const BAR = 0.19, GAP = 0.04;
+  const y1 = (d) => (d.slot === 0 ? BAR + GAP : 0);
+  const mid = (d) => y1(d) + BAR / 2;
+  const row = { fy: "matchupId" };
+  const num = { ...row, x: xMax, y: mid, textAnchor: "end" };
+
+  return Plot.plot({
+    ...base(),
+    width, height,
+    marginLeft: ML, marginRight: MR, marginTop: mt, marginBottom: mb,
+    x: { domain: [0, xMax], grid: true, label: "Points →",
+         ticks: narrow ? 4 : 8 },
+    y: { axis: null, domain: [0, 1.12] },
+    fy: { axis: null, domain: S.matchups, padding: 0.14 },
+    marks: [
+      ...(sim ? [
+        Plot.areaY(sim.h2hHist, {
+          ...row, x: "x", y1: "lo", y2: (d) => d.lo + d.h,
+          z: (d) => `${d.abbrev}-${d.kind}`, curve: "basis",
+          fill: (d) => ownerColor(d.abbrev),
+          fillOpacity: (d) => (d.kind === "hit" ? 0.5 : 0.12),
+        }),
+        Plot.lineY(sim.h2hHist.filter((d) => d.kind === "hit"), {
+          ...row, x: "x", y: "total", z: "abbrev", curve: "basis",
+          stroke: (d) => ownerColor(d.abbrev), strokeOpacity: 0.8, strokeWidth: 1.25,
+        }),
+      ] : []),
+      Plot.rect(S.rows, { ...row, x1: 0, x2: "scored", y1, y2: (d) => y1(d) + BAR,
+        fill: (d) => ownerColor(d.abbrev), rx: 2 }),
+      // in the owner's colour: before kickoff the bars are empty, and this is
+      // the only thing saying which hump is whose
+      Plot.text(S.rows, { ...row, x: 0, y: mid, text: "abbrev", textAnchor: "end",
+        dx: -8, fontSize: 11, fontWeight: 700, fill: (d) => ownerColor(d.abbrev) }),
+      Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.scored), dx: 38,
+        fontSize: 11, fontWeight: 700, fill: t.fg }),
+      ...(S.allFinal ? [] : [
+        ...(narrow ? [] : [Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.proj),
+          dx: 84, fontSize: 10, fill: t.muted })]),
+        Plot.text(S.rows, { ...num, text: (d) => (d.opp == null ? "—" : fmt.pct(sim.pWin[d.i])),
           dx: narrow ? 80 : 122, fontSize: 10, fontWeight: 600, fill: t.fg }),
       ]),
       Plot.ruleX([0], { stroke: t.border }),
@@ -473,6 +462,9 @@ function simulate() {
   const joint = S.rows.map(() => new Float64Array(3));
   const hit = S.rows.map(() => new Uint32Array(BINS));
   const miss = S.rows.map(() => new Uint32Array(BINS));
+  // the same finishes again, split by the matchup instead of the median
+  const won = S.rows.map(() => new Uint32Array(BINS));
+  const lost = S.rows.map(() => new Uint32Array(BINS));
   const lines = new Float64Array(SIMS);
   const fin = new Float64Array(n);
 
@@ -486,7 +478,7 @@ function simulate() {
       const bin = Math.max(0, Math.min(BINS - 1, Math.floor(fin[i] / BIN)));
       const med = above < cut, h2h = opp[i] >= 0 && fin[i] > fin[opp[i]];
       if (med) { pMed[i]++; hit[i][bin]++; } else miss[i][bin]++;
-      if (h2h) pWin[i]++;
+      if (h2h) { pWin[i]++; won[i][bin]++; } else lost[i][bin]++;
       joint[i][med + h2h]++;
     }
   }
@@ -500,30 +492,53 @@ function simulate() {
      axis for everybody. The hump starts at the end of the banked bar, or
      below it where the draws go there: a finish is usually above the score,
      but a defence still on the field can take points back. */
-  const hist = [];
-  let xMax = 0;
-  S.rows.forEach((d, i) => {
-    if (d.remaining < 0.01) return;
-    const total = hit[i].map((h, b) => h + miss[i][b]);
-    const peak = d3.max(total);
-    let seen = 0, first = 0, last = 0;
-    while (seen + total[first] < SIMS * 0.005) seen += total[first++];
-    for (seen = 0; seen < SIMS * 0.995;) seen += total[last++];
-    const from = Math.min(first, Math.floor(d.scored / BIN));
-    const start = Math.min(d.scored, from * BIN);
-    for (const kind of ["hit", "miss"]) hist.push({ abbrev: d.abbrev, kind, x: start, h: 0, total: 0 });
-    for (let b = from; b < last; b++) {
-      const x = Math.max((b + 0.5) * BIN, start);
-      hist.push({ abbrev: d.abbrev, kind: "hit", x, h: hit[i][b] / peak, total: total[b] / peak });
-      hist.push({ abbrev: d.abbrev, kind: "miss", x, h: miss[i][b] / peak, total: total[b] / peak });
-    }
-    xMax = Math.max(xMax, last * BIN);
-  });
+  const total = hit.map((h, i) => h.map((v, b) => v + miss[i][b]));
+  const peak = total.map((t) => d3.max(t));
+  const { hist, xMax } = humps(hit, miss, total, (i) => peak[i]);
+
+  /* The matchup humps are drawn over each other, so within a game they share
+     one height scale: both are SIMS finishes, and a narrower hump standing
+     taller is the honest picture of a roster with less left to decide. But a
+     roster down to its kicker is a spike that would flatten its opponent into
+     the axis, so neither hump is drawn under a third of its own peak. */
+  const { hist: h2hHist } = humps(won, lost, total, (i) =>
+    Math.min(Math.max(peak[i], opp[i] >= 0 ? peak[opp[i]] : 0), 3 * peak[i]));
 
   lines.sort();
   const line = [0.1, 0.5, 0.9].map((q) => d3.quantileSorted(lines, q));
 
-  return { pWin, pMed, joint, opp, hist, line, xMax, byPlayer: !!byPlayer };
+  return { pWin, pMed, joint, opp, hist, h2hHist, line, xMax, byPlayer: !!byPlayer };
+}
+
+/* Long form for a chart: one `hit` and one `miss` row per bucket per roster,
+   heights over `denom(i)`, trimmed to the middle 99% so one roster's best-case
+   Monday night doesn't set the axis for everybody. The hump starts at the end
+   of the banked bar, or below it where the draws go there: a finish is usually
+   above the score, but a defence still on the field can take points back. */
+function humps(hit, miss, total, denom) {
+  const hist = [];
+  let xMax = 0;
+  S.rows.forEach((d, i) => {
+    if (d.remaining < 0.01) return;
+    const t = total[i], k = denom(i);
+    let seen = 0, first = 0, last = 0;
+    while (seen + t[first] < SIMS * 0.005) seen += t[first++];
+    for (seen = 0; seen < SIMS * 0.995;) seen += t[last++];
+    const from = Math.min(first, Math.floor(d.scored / BIN));
+    const start = Math.min(d.scored, from * BIN);
+    const base = { abbrev: d.abbrev, matchupId: d.matchupId };
+    for (const kind of ["hit", "miss"]) hist.push({ ...base, kind, x: start, h: 0, lo: 0, total: 0 });
+    for (let b = from; b < last; b++) {
+      const x = Math.max((b + 0.5) * BIN, start);
+      // `lo` is where the band starts when stacked by hand, which the matchup
+      // chart has to do: Plot's own stack would pile one roster on the other
+      const h = hit[i][b] / k;
+      hist.push({ ...base, kind: "hit", x, h, lo: 0, total: t[b] / k });
+      hist.push({ ...base, kind: "miss", x, h: miss[i][b] / k, lo: h, total: t[b] / k });
+    }
+    xMax = Math.max(xMax, last * BIN);
+  });
+  return { hist, xMax };
 }
 
 /* This week's two games per team, both ways. */
@@ -712,6 +727,13 @@ function chrome(status) {
     : status?.mode === "offseason"
       ? note("badge", "Offseason — no games to show.")
       : "";
+
+  el("matchups-note").innerHTML = S.allFinal
+    ? "Every roster is finished: the bars are the final scores."
+    : "Bars are points banked. Each game's two rosters are drawn over each other as " +
+      `${fmt.int(SIMS)} simulated finishes apiece, <strong>filled</strong> where the finish won ` +
+      "the matchup and faint where it lost, so the filled share is the Win% on the right. Where " +
+      "the humps overlap, the game is still open.";
 
   el("median-note").innerHTML = S.allFinal
     ? "The dashed line is the week's median; the bars past it took the second win."
