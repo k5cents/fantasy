@@ -127,8 +127,9 @@ function median(width, t) {
   const height = order.length * rowH + mt + mb;
   const sim = S.sim;
   const xMax = Math.max(sim?.xMax ?? 0, d3.max(S.rows, (d) => d.proj) || 1) * 1.02;
-  // score, projection, Med% -- the projection gives way first on a phone,
-  // being the one the hump already shows
+  // score, projection, Med% -- on a phone the score gives way, not the
+  // projection: the bar already shows what's banked, and the median race is
+  // decided on where a roster ends up (2026-11-15; it was the other way round)
   const MR = S.allFinal ? 50 : narrow ? 92 : 134;
   const BAR = 0.46;             // the banked bar's share of a row
   const row = { fy: "abbrev" };
@@ -163,8 +164,8 @@ function median(width, t) {
         fill: (d) => ownerColor(d.abbrev), rx: 2 }),
       Plot.text(S.rows, { ...row, x: 0, y: BAR / 2, text: "abbrev", textAnchor: "end",
         dx: -8, fontSize: 11, fontWeight: 600, fill: t.fg }),
-      Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.scored), dx: 38,
-        fontSize: 11, fontWeight: 700, fill: t.fg }),
+      Plot.text(S.rows, { ...num, dx: 38, fontSize: 11, fontWeight: 700, fill: t.fg,
+        text: (d) => fmt.pts(narrow && !S.allFinal ? d.proj : d.scored) }),
       ...(S.allFinal ? [] : [
         ...(narrow ? [] : [Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.proj),
           dx: 84, fontSize: 10, fill: t.muted })]),
@@ -234,8 +235,9 @@ function matchups(width, t) {
       // the only thing saying which hump is whose
       Plot.text(S.rows, { ...row, x: 0, y: mid, text: "abbrev", textAnchor: "end",
         dx: -8, fontSize: 11, fontWeight: 700, fill: (d) => ownerColor(d.abbrev) }),
-      Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.scored), dx: 38,
-        fontSize: 11, fontWeight: 700, fill: t.fg }),
+      // on a phone, the projection rather than the score, as in median()
+      Plot.text(S.rows, { ...num, dx: 38, fontSize: 11, fontWeight: 700, fill: t.fg,
+        text: (d) => fmt.pts(narrow && !S.allFinal ? d.proj : d.scored) }),
       ...(S.allFinal ? [] : [
         ...(narrow ? [] : [Plot.text(S.rows, { ...num, text: (d) => fmt.pts(d.proj),
           dx: 84, fontSize: 10, fill: t.muted })]),
