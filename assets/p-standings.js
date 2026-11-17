@@ -239,13 +239,21 @@ function render({ status, standings, sim, scores, odds: oddsHistory, schedule })
       const y = d3.scaleLinear([0, 1], [height - mb, mt]);
       const labels = [...latest].sort((a, b) => b.playoffPct - a.playoffPct)
         .map((d) => ({ ...d, py: y(d.playoffPct) }));
-      for (let i = 1; i < labels.length; i++) {
+      /* Push down from the top, then back up from the bottom. Shifting the
+         whole stack up when it ran off the bottom (the first version) sent
+         the leader's label above the SVG once three teams sat at ~0% and one
+         at ~100% -- CART, 99.8%, after week 10 of 2026. Only the labels that
+         collide move; the leader stays pinned to its line. */
+      const top = mt, bottom = height - mb, n = labels.length;
+      for (let i = 1; i < n; i++) {
         labels[i].py = Math.max(labels[i].py, labels[i - 1].py + MIN_GAP);
       }
-      // if that ran off the bottom, shift the whole stack back up
-      const over = labels.length ? labels.at(-1).py - (height - mb) : 0;
-      if (over > 0) labels.forEach((l) => { l.py -= over; });
-      labels.forEach((l) => { l.ly = y.invert(l.py); });
+      if (n) labels[n - 1].py = Math.min(labels[n - 1].py, bottom);
+      for (let i = n - 2; i >= 0; i--) {
+        labels[i].py = Math.min(labels[i].py, labels[i + 1].py - MIN_GAP);
+      }
+      // ten labels at 12px fit in any height this chart takes, but never leave the frame
+      labels.forEach((l) => { l.py = Math.max(top, l.py); l.ly = y.invert(l.py); });
 
       const narrow = width < 520;
       const svg = Plot.plot({
