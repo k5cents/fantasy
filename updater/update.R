@@ -190,8 +190,12 @@ pass <- function() {
     games <- tryCatch(
       throttled(\() nfl_games(state$season, state$week)),
       error = function(e) { message(ts(), "  scoreboard  FAILED: ", conditionMessage(e)); NULL })
+    # The NFL week as the scoreboard has it, for /matchup/'s strip. Not part of
+    # `ok` either: it is a different host, and its bad afternoon should not
+    # read as ESPN fantasy being down.
+    if (!is.null(games)) refresh(OUT, "games.json", \() games, join = FALSE)
     if (!is.null(players)) {
-      refresh(OUT, "players.json", \() starters_with_games(players, games))
+      refresh(OUT, "players.json", \() roster_with_games(players, games))
       tryCatch(
         record_live(OUT, state$season, state$week, players, games,
                     if (is.data.frame(live)) live[intersect(
