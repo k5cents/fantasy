@@ -1,0 +1,64 @@
+<!--meta
+title: {{OWNER}}'s matchup — GAA
+desc: {{OWNER}}'s GAA matchup this week, live — both rosters player by player, how the projections add up and move, and the NFL games they ride on.
+script: p-matchup.js
+each: owner
+index: /live/
+-->
+<div class="page-head" id="mu" data-owner="{{OWNER}}">
+  <nav class="mu-switch" id="switch" aria-label="This week's matchups"></nav>
+  <h1><span id="title">{{OWNER}}</span> <span class="meta" id="meta"></span></h1>
+</div>
+
+<div id="banner"></div>
+
+<section id="s-duel">
+  <div class="card">
+    <div class="mu-score" id="score"></div>
+    <div class="chart" id="duel"></div>
+  </div>
+</section>
+
+<section id="s-rosters">
+  <h2>Rosters</h2>
+  <div class="card"><div class="mu-grid" id="rosters"></div></div>
+</section>
+
+<section id="s-totals">
+  <h2>Totals</h2>
+  <div class="card"><div class="chart" id="build"></div></div>
+  <div class="card">
+    <div class="mu-two">
+      <div class="chart" id="drift-a"></div>
+      <div class="chart" id="drift-b"></div>
+    </div>
+  </div>
+</section>
+
+<section id="s-time">
+  <h2>Through the week</h2>
+  <p class="loading" id="time-note" hidden></p>
+  <div class="card" id="c-stream"><div class="chart" id="stream"></div></div>
+  <div class="card" id="c-win"><div class="chart" id="winline"></div></div>
+</section>
+
+<section id="s-left" hidden>
+  <h2>Still to play</h2>
+  <div class="card"><div class="chart" id="slate"></div></div>
+  <div class="card"><div class="pos-bars" id="root"></div></div>
+</section>
+
+<section id="s-nfl" hidden>
+  <h2>NFL</h2>
+  <div class="mu-games" id="games"></div>
+</section>
+
+<section id="s-feed" hidden>
+  <h2>Scoring</h2>
+  <div class="card"><div class="mu-feed" id="feed"></div></div>
+</section>
+
+<section id="s-season" hidden>
+  <h2>Season</h2>
+  <div class="card"><div class="mu-grid" id="season"></div></div>
+</section>

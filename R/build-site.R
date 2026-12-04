@@ -47,12 +47,15 @@ copy_into(file.path(root, "static"), out)                 # fonts/, lib/, archiv
 copy_into(file.path(root, "assets"), file.path(out, "assets"))
 
 # Page scripts are loaded as /assets/p-*.js?v=<ver>, but they import the shared
-# runtime as "./app.js" -- an unversioned URL the browser keeps cached across
-# deploys, so a new page could run against an old app.js and fail on a missing
-# export. Stamp the same version onto that import.
+# modules as "./app.js" and "./sim.js" -- unversioned URLs the browser keeps
+# cached across deploys, so a new page could run against an old app.js and
+# fail on a missing export. Stamp the same version onto every sibling import.
+# (Only app.js until 2026-12-04, when the simulation moved out of p-live.js;
+# the version has to be the SAME on every importer, or two pages' worth of
+# app.js would each run their own masthead stamp.)
 for (f in list.files(file.path(out, "assets"), pattern = "\\.js$", full.names = TRUE)) {
   js <- readLines(f, warn = FALSE)
-  writeLines(gsub('from "./app.js"', sprintf('from "./app.js?v=%s"', ver), js, fixed = TRUE), f)
+  writeLines(gsub('from "\\./([a-z-]+)\\.js"', sprintf('from "./\\1.js?v=%s"', ver), js), f)
 }
 
 # On the Pi, /data is a separate bind mount that Caddy serves ahead of the site
@@ -88,7 +91,7 @@ owners <- local({
 # Tab labels needn't match page names: /season/ and /history/ would otherwise
 # sit in sections of the same name.
 nav <- list(
-  list(label = "Live", pages = c(Live = "/live/")),
+  list(label = "Live", pages = c(Live = "/live/"), also = "/matchup/"),
   list(label = "Season",
        pages = c(Standings = "/standings/", Scores = "/season/", Schedule = "/schedule/")),
   list(label = "Rosters",

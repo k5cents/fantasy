@@ -9,10 +9,11 @@
 // Nobody is mid-game at a checkpoint, which is the point: neither model needs
 // an assumption about how a game in progress splits.
 //
-// Ours is the /live/ draw, copied from playerDraws() in assets/p-live.js with
-// the game-in-progress Beta slice left out, since nothing here is in progress.
-// It is a COPY: a change to how p-live.js draws a player has to be made here
-// too, or this scores a model the site no longer runs. Node rather than R so
+// Ours is the /live/ draw, copied from playerDraws() in assets/sim.js (it was
+// in p-live.js until 2026-12-04) with the game-in-progress Beta slice left
+// out, since nothing here is in progress. It is a COPY: a change to how
+// sim.js draws a player has to be made here too, or this scores a model the
+// site no longer runs. Node rather than R so
 // the arithmetic is the page's own, d3's LCG and normal included.
 //
 // ESPN's is its formula, Phi(margin / sqrt((U_home^2 + U_away^2) / 2)), with

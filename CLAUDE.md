@@ -16,6 +16,7 @@ templates/         the shared page shell
 assets/gaa.css     the whole design system
 assets/app.js      shared runtime, imported by every page script
 assets/p-*.js      one module per page
+assets/sim.js      the week's simulation, shared by /live/ and /matchup/
 static/            copied verbatim to the site root: fonts/, lib/, archive/
 data/              current-season JSON (gitignored; the Pi's copy is live)
 updater/           the R image: update.R writes /data/, trade.R serves /api/
@@ -64,7 +65,8 @@ all-time pages are current the Monday a week ends rather than the next summer.
 | `sim.json` | team | `playoffPct`, `simulatedWins`, `currentProjectedRank` |
 | `odds.json` | team-snapshot | `taken`, `week`, `playoffPct` — appended over time |
 | `schedule.json` | team-week | `matchupPeriodId`, `opponent`, `isHome` |
-| `players.json` | starter, this week | `pos`, `proj` (pre-game), `actual`, `left`, `gameId`, `proTeam`, `opp` |
+| `players.json` | roster entry, this week | `slot` (`BE` = bench and IR), `pos`, `proj` (pre-game), `actual`, `left`, `gameId`, `proTeam`, `opp`, `nfl`, `vs`, `line`, `injury`, `ceil` |
+| `games.json` | NFL game, this week | `kickoff`, `state`, `left`, `home`, `away`, `homeScore`, `awayScore`, `detail`, `tv`, `poss`, `redzone`, `down` |
 | `lineups.json` | team-week | `actual`, `optimal`, `autopilot`, `benchBest` |
 | `positions.json` | team-week | `QB`, `RB`, `WR`, `TE`, `K`, `DST` |
 
@@ -93,8 +95,15 @@ script: p-live.js
 -->
 ```
 
-`each: owner` or `each: pair` builds one copy per manager (`/manager/KIER/`) or
-per pair (`/rivalry/BILL-KIER/`); `index:` sets where the bare path redirects.
+`each: owner` or `each: pair` builds one copy per manager (`/manager/KIER/`,
+`/matchup/KIER/`) or per pair (`/rivalry/BILL-KIER/`); `index:` sets where the
+bare path redirects.
+
+`/matchup/<manager>/` is that manager's game this week, in the Live section
+without a tab (`also` in `nav`). It is per manager, not per pair, so the URL
+is right every week. `?week=N` rebuilds a settled week from `/data/log/`
+alone, which is also where its through-the-week charts and scoring feed come
+from -- the page reads the log's CSVs directly.
 
 A page is in the nav only once it is listed in `nav` in `R/build-site.R`:
 four sections in the masthead (Live, Season, Rosters, History), each
@@ -141,7 +150,8 @@ payload — a half-finished Sunday otherwise counts as a week and the page
 contradicts itself. `status.week` is the week *in play*; `status.complete` is
 the last one *settled*; `weeksThrough()` takes the lower against the data.
 
-**Live is the only page that wants the in-progress week**, via `live.json`.
+**Live and Matchup are the only pages that want the in-progress week**, via
+`live.json`.
 
 `status.updated` is the loop's heartbeat -- it moves every pass whether or not
 anything was fetched. `status.changed` is the mtime of the newest data file,
@@ -149,7 +159,7 @@ which is the only one of the two that means "new numbers". The masthead stamp
 (`app.js`, `#stamp`) counts from `changed` and down to `nextDue`, and offers a
 reload when `changed` moves past what the open page loaded with. A page that
 refreshes itself calls `stampSynced(status)` and takes the stamp over; only
-`/live/` does.
+`/live/` and `/matchup/` do.
 
 ## ESPN notes
 
@@ -184,8 +194,8 @@ a zero-row result counts as a failure rather than data, writes are atomic, and
 a missing upstream field should cost a column in a page — never the whole file.
 
 `data/odds.json` and `data/log/` are the two things that cannot be rebuilt:
-the playoff-odds trend, and the in-game record of every player, game clock and
-team total (CSV, appended on change; `updater/README.md`). Back them up before
+the playoff-odds trend, and the in-game record of every player, game clock,
+team total and stat line (CSV, appended on change; `updater/README.md`). Back them up before
 touching `data/`, locally or on the Pi.
 
 Both `_site/` and `data/` are gitignored build artifacts. `_site/` is safe to
@@ -208,9 +218,12 @@ Plot also ignores `dx`/`inset` on rule marks and a band scale's `apply()`
 returns the band's leading edge, so cut lines are measured and appended to the
 returned SVG; `p-standings.js` and `p-live.js` have worked examples.
 
-`build-site.R` rewrites the literal string `from "./app.js"` to add a
-cache-busting `?v=`. Write that import exactly, double quotes and all, or a new
-page can run against a stale cached `app.js`.
+`build-site.R` rewrites `from "./<name>.js"` -- `app.js`, `sim.js` -- to add a
+cache-busting `?v=`. Write those imports exactly, double quotes and all, or a
+new page can run against a stale cached module.
+
+`assets/sim.js` has a copy in `R/fantasycast-sim.cjs`, which scores it against
+ESPN under node. A change to how a player is drawn goes in both.
 
 The site prefers an honest gap to a confident wrong number: "nothing yet" over
 stale data, and derived or estimated figures labelled as such. Check numbers
