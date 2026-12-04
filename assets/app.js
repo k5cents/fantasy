@@ -37,12 +37,13 @@ export const ownerScale = () => ({
    won't resolve them), so read the computed values once per theme change and
    hand real colours to Plot. */
 
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
 const readTheme = () => {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
   return {
-    dark: matchMedia("(prefers-color-scheme: dark)").matches &&
-          document.documentElement.dataset.theme !== "light",
+    dark: isDark(),
     fg: v("--fg"), muted: v("--muted"), dim: v("--dim"),
     border: v("--border"), surface: v("--surface"), bg: v("--bg"),
     accent: v("--accent"), pos: v("--pos"), neg: v("--neg"),
@@ -57,12 +58,56 @@ export function onTheme(fn) {
   return () => themeSubs.delete(fn);
 }
 
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+const themeChanged = () => {
   // let the CSS custom properties settle before re-reading them
   requestAnimationFrame(() => {
     theme = readTheme();
     themeSubs.forEach((fn) => fn(theme));
+    labelToggle();
   });
+};
+systemDark.addEventListener("change", themeChanged);
+
+/* The masthead toggle. `data-theme` on <html> overrides the OS (gaa.css);
+   the shell's inline script restores it from localStorage before first
+   paint. The button always flips what the reader sees, but a choice that
+   matches the OS is stored as no choice at all -- so someone who toggles
+   back is following their system again, and a later OS switch (or the
+   evening auto-switch) still carries them along. Two states rather than a
+   light/dark/system cycle, which needs a third click to explain itself. */
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : systemDark.matches;
+}
+
+function setTheme(t) {
+  const root = document.documentElement;
+  const follow = t === (systemDark.matches ? "dark" : "light");
+  if (follow) delete root.dataset.theme; else root.dataset.theme = t;
+  try {
+    if (follow) localStorage.removeItem("theme"); else localStorage.setItem("theme", t);
+  } catch { /* private mode: the choice lasts the page, which is fine */ }
+  themeChanged();
+}
+
+function labelToggle() {
+  const btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  const label = `Switch to ${isDark() ? "light" : "dark"} mode`;
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+
+document.getElementById("theme-toggle")
+  ?.addEventListener("click", () => setTheme(isDark() ? "light" : "dark"));
+labelToggle();
+
+// another tab toggled: follow it, so the site never shows two themes at once
+addEventListener("storage", (e) => {
+  if (e.key !== "theme") return;
+  const root = document.documentElement;
+  if (e.newValue) root.dataset.theme = e.newValue; else delete root.dataset.theme;
+  themeChanged();
 });
 
 /* Shared Plot options. Spread into every Plot.plot() call. */

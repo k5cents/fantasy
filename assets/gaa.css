@@ -49,11 +49,9 @@
   color-scheme: dark;
 }
 
-:root[data-theme="light"], /* explicit override wins */
-html:not([data-theme="dark"]) {
-  /* placeholder so the selector list below stays symmetric */
-}
-
+/* The OS picks the theme unless the reader has (the masthead toggle sets
+   data-theme on <html>). The light values are written twice -- once for the
+   OS, once for the override -- since a media query can't share a rule. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg:        #faf9f7;
@@ -136,6 +134,18 @@ body {
 .nav a:hover { color: var(--fg); background: var(--raised); }
 /* "page" on Live, which is a section of one; "true" on the others' */
 .nav a[aria-current] { color: var(--accent); background: var(--accent-lo); }
+
+/* Light/dark, after the sections. Closer to the nav than the masthead's
+   1.5rem gap: it belongs to the row's controls, not apart from them. */
+.theme-toggle {
+  display: grid; place-items: center; flex: none;
+  width: 28px; height: 28px; margin-left: -1rem;
+  color: var(--muted); background: none;
+  border: 0; border-radius: 6px; cursor: pointer;
+  transition: color .12s, background .12s;
+}
+.theme-toggle:hover { color: var(--fg); background: var(--raised); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* The current section's pages, as tabs under the masthead. Not sticky: the
    masthead stays one row, and --masthead-h (which the sticky toolbars pin
@@ -391,29 +401,34 @@ footer {
 
 /* The masthead's one row, measured 2026-09-29 with the stamp at its longest
    ("updated 59m ago · next ~59m", 185px): wordmark and tagline 132, stamp
-   185, four sections 261, two 24px gaps, 20px padding each side -- 666px,
-   and a classic scrollbar takes 15 more, so the first step is at 700. Past
+   185, four sections 261, two 24px gaps, 20px padding each side -- 666px.
+   The theme toggle (2026-12-04) adds 36 more, its 28 and an 8px gap -- 702,
+   and a classic scrollbar takes 15 more, so the first step is at 720. Past
    that it gives things up in order of what they're worth: the tagline
    (it has said the same thing since 2015), then the countdown (the age is
    the half worth keeping, and the title attribute has the exact time). The
    reload link stays: it is how a page says its numbers are behind, and at
-   160px it fits wherever the stamp does -- 556px for the row, so the last
-   step is at 580 (at 561, with a scrollbar, the sections wrapped). */
-@media (max-width: 700px) {
+   160px it fits wherever the stamp does -- 592px for the row with the
+   toggle, so the last step is at 620 (before the toggle, at 561 with a
+   scrollbar, the sections wrapped). The toggle itself never goes: on a
+   phone it takes the end of the first row. */
+@media (max-width: 720px) {
   .wordmark .sub { display: none; }
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .stamp-next { display: none; }
 }
-/* Under 580px nothing that's left fits beside four sections, so a phone
+/* Under 620px nothing that's left fits beside four sections, so a phone
    gets two fixed rows: wordmark and stamp, then the sections as an even tab
    bar across the width. Two rows by design, rather than the ten flat links
    this replaced, which wrapped into three and kept 145px of an 812px screen
    under a sticky header. */
-@media (max-width: 580px) {
+@media (max-width: 620px) {
   .masthead-inner { height: auto; flex-wrap: wrap; padding: .55rem 1rem .4rem; gap: .35rem 1rem; }
-  .nav { margin-left: 0; width: 100%; gap: .25rem; }
+  .nav { margin-left: 0; width: 100%; gap: .25rem; order: 1; }
   .nav a { flex: 1; text-align: center; padding: .35rem .3rem; }
+  /* the toggle stays on the first row, at its right end */
+  .theme-toggle { margin-left: auto; }
 }
 
 @media (max-width: 640px) {

@@ -6,6 +6,11 @@
 <title>{{TITLE}}</title>
 <meta name="description" content="{{DESC}}">
 <meta name="color-scheme" content="dark light">
+<!-- the reader's theme choice (app.js, the masthead toggle), applied before
+     the stylesheet so a light-mode reader on a dark OS never sees a dark
+     flash. Inline and render-blocking on purpose; localStorage throws in
+     some private modes, hence the try. -->
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/gaa.css?v={{VER}}">
@@ -27,6 +32,11 @@
     <nav class="nav" aria-label="Sections">
       {{NAV}}
     </nav>
+    <!-- wired by app.js, which every page loads; one icon for both states
+         (half light, half dark) so nothing here has to know the theme -->
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
   </div>
 </header>
 {{SUBNAV}}
