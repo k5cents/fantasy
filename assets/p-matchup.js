@@ -487,7 +487,9 @@ function chrome() {
 
 /* The scoreboard line above the humps: who, how many, how likely. The win
    bar is the humps' filled shares and nothing more -- it is there because a
-   single number is quicker to read across a room than two areas are. */
+   single number is quicker to read across a room than two areas are. Med%
+   and ESPN's win% came off 2026-12-04: /live/ carries both, and here they
+   were two more rows of numbers between the score and the chart. */
 function score() {
   const { a, b } = M;
   const rec = new Map((M.standings ?? []).map((d) => [d.abbrev, d]));
@@ -497,24 +499,18 @@ function score() {
       `<a class="mu-name" href="/manager/${s.abbrev}/">${s.abbrev}</a>` +
       `<div class="mu-sub">${st ? `${fmt.rec(st.wins, st.losses, st.ties)} · ${fmt.ord(st.playoffSeed)}` : ""}</div></div>` +
       `<div class="mu-pts ${cls}"><b>${fmt.pts(s.scored)}</b>` +
-      `<small>${s.final ? "final" : `proj ${fmt.pts(s.proj)}`}</small></div>`;
+      `<small>${s.final ? "final" : fmt.pts(s.proj)}</small></div>`;
   };
   if (!b) { el("score").innerHTML = sideHTML(a, "a") + `<div class="mu-mid"><div class="mu-pct sub"><span>bye</span></div></div>`; return; }
 
   const oa = odds(a), ob = odds(b);
   const pct = (v) => (v == null ? "—" : fmt.pct(v));
-  const espn = a.winProb != null && oa.live
-    ? `<div class="mu-pct sub" title="FantasyCast's win probability, as ESPN serves it: too unsure before kickoff, too sure late">` +
-      `<span>${pct(a.winProb)}</span><span>ESPN</span><span>${pct(b.winProb)}</span></div>` : "";
   el("score").innerHTML = sideHTML(a, "a") +
     `<div class="mu-mid">` +
       `<div class="mu-pct"><b>${pct(oa.win)}</b><span>${oa.live ? "win" : "result"}</span><b>${pct(ob.win)}</b></div>` +
       `<div class="mu-winbar" role="img" aria-label="${a.abbrev} ${pct(oa.win)}, ${b.abbrev} ${pct(ob.win)}">` +
         `<span style="width:${(100 * (oa.win ?? 0.5)).toFixed(1)}%;background:${ownerColor(a.abbrev)}"></span>` +
         `<span style="background:${ownerColor(b.abbrev)}"></span></div>` +
-      `<div class="mu-pct sub" title="Chance of clearing the week's median, the second win on offer">` +
-        `<span>${pct(oa.med)}</span><span>median</span><span>${pct(ob.med)}</span></div>` +
-      espn +
     `</div>` + sideHTML(b, "b");
 }
 
