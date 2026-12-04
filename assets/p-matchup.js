@@ -19,7 +19,7 @@
 import { Plot, ownerColor, loadJSON, loadHistory, loadPositions, responsive, base, fmt,
          seasonRecords, playedScores, parseStamp, rivalryHref, stampSynced, textOn,
          POSITIONS, posLabel } from "./app.js";
-import { cutOf, lineOf, simulate } from "./sim.js";
+import { cutOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
 const el = (id) => document.getElementById(id);
@@ -34,10 +34,6 @@ const ML = 52;   // as /live/, so the hero's axis sits where that page's does
 /* ESPN's order down a lineup card. */
 const SLOT_ORDER = ["QB", "RB", "RB/WR", "WR", "WR/TE", "TE", "FLEX", "OP", "D/ST", "K", "BE"];
 const slotRank = (s) => { const i = SLOT_ORDER.indexOf(s); return i < 0 ? 99 : i; };
-/* Which positions a slot accepts, for "he'd have scored more from the bench". */
-const FITS = { QB: ["QB"], RB: ["RB"], WR: ["WR"], TE: ["TE"], "RB/WR": ["RB", "WR"],
-  "WR/TE": ["WR", "TE"], FLEX: ["RB", "WR", "TE"], OP: ["QB", "RB", "WR", "TE"],
-  "D/ST": ["DST"], K: ["K"] };
 const INJ = { QUESTIONABLE: "Q", DOUBTFUL: "D", OUT: "O", INJURY_RESERVE: "IR", SUSPENSION: "SUS" };
 
 /* proTeamId -> abbreviation, a copy of PRO_TEAMS in updater/players.R. The
@@ -132,9 +128,9 @@ function fromLog(log, xw) {
    sum ESPN's own running projection is.
 
    Time is the awkward axis. A week is four days of nothing with eleven hours
-   of football in it, so the x scale `u` runs on game windows only -- Thursday
-   night, Sunday's three, Monday night, merged where they overlap -- with a
-   fixed gap between them. Anything between windows (a Saturday lineup swap)
+   of football in it, so the x scale `u` runs on game windows only -- the
+   kickoffs either roster has a starter in, merged where they overlap -- with
+   a fixed gap between them. Anything between windows (a Saturday lineup swap)
    lands on the next kickoff, which is when it starts to matter.
 
    The same walk collects the scoring: every change in a starter's points. */
@@ -155,8 +151,14 @@ function timeline(log, ids) {
   const gameOf = new Map();
   for (const s of spans.values()) { gameOf.set(s.teamA, s.gameId); gameOf.set(s.teamB, s.gameId); }
 
+  /* Only the games these two rosters have a starter in (2026-12-04): a
+     window of someone else's football is a flat stretch of chart, and week
+     12's Wednesday and Friday games put two of them on the axis. */
+  const theirs = new Set(log.players.filter((d) => ids.has(d.teamId) && d.slot !== "BE").map((d) => d.proTeam));
+  const ours = (s) => theirs.has(s.teamA) || theirs.has(s.teamB);
+
   const windows = [];
-  for (const s of [...spans.values()].filter((s) => s.start != null).sort((x, y) => x.start - y.start)) {
+  for (const s of [...spans.values()].filter((s) => s.start != null && ours(s)).sort((x, y) => x.start - y.start)) {
     const end = s.end ?? s.last;
     const w = windows[windows.length - 1];
     if (w && s.start <= w.end + 20 * 60e3) w.end = Math.max(w.end, end);
@@ -366,16 +368,6 @@ function absorb(D) {
       .sort((x, y) => slotRank(x.slot) - slotRank(y.slot) || y.proj - x.proj);
     const bench = ps.filter((p) => p.slot === "BE")
       .sort((x, y) => (y.played ? y.got : y.proj) - (x.played ? x.got : x.proj));
-    /* Hindsight, and only hindsight: a benched player is flagged once both he
-       and a starter he could have replaced are finished, never on a
-       projection. */
-    for (const p of bench) {
-      if (p.state !== "post") continue;
-      const over = d3.greatest(
-        starters.filter((s) => s.state === "post" && FITS[s.slot]?.includes(p.pos) && p.got > s.got),
-        (s) => p.got - s.got);
-      if (over) p.swap = { over, gain: p.got - over.got };
-    }
     // the order the week is played in, for the charts that stack it
     const order = [...starters].sort((x, y) =>
       (x.kick ? +x.kick : Infinity) - (y.kick ? +y.kick : Infinity) || slotRank(x.slot) - slotRank(y.slot));
@@ -529,15 +521,14 @@ function score() {
 /* ── the duel ────────────────────────────────────────────────────────────
    /live/'s Matchups row for this one game, with the room a single game can
    have: both rosters' simulated finishes over each other, each hump filled
-   where that draw won. The grey band is the other game being played at the
-   same time -- where the week's median landed in 80% of draws -- so a hump
-   can be read against both. */
+   where that draw won. The median band and line came off 2026-12-04: the
+   median race has its own chart on /live/ and its % in the score above, and
+   here they only crowded the two humps. */
 function duel(width, t) {
   const narrow = width < 480;
   const { a, sim } = M, pair = M.pair;
   const hist = sim ? sim.h2hHist.filter((d) => d.matchupId === a.matchupId) : [];
-  const line = sim ? sim.line : Array(3).fill(lineOf(M.rows.map((d) => d.scored)));
-  const xMax = Math.max(d3.max(hist, (d) => d.x) ?? 0, d3.max(pair, (d) => d.proj) || 1, line[2]) * 1.03;
+  const xMax = Math.max(d3.max(hist, (d) => d.x) ?? 0, d3.max(pair, (d) => d.proj) || 1) * 1.03;
   const BAR = 0.09, GAP = 0.025, TOP = 1.14;
   const y1 = (d) => (d.abbrev === a.abbrev ? BAR + GAP : 0);
   const mid = (d) => y1(d) + BAR / 2;
@@ -549,16 +540,12 @@ function duel(width, t) {
 
   return Plot.plot({
     ...base(),
-    // with nothing left to draw it is two bars and a line, and needs no more
+    // with nothing left to draw it is two bars, and needs no more
     width, height: !sim ? 120 : narrow ? 190 : 250,
-    marginLeft: ML, marginRight: 14, marginTop: 20, marginBottom: 30,
+    marginLeft: ML, marginRight: 14, marginTop: 8, marginBottom: 30,
     x: { domain: [0, xMax], grid: true, label: "Points →", ticks: narrow ? 4 : 8 },
     y: { axis: null, domain: [0, TOP] },
     marks: [
-      Plot.rect([line], { x1: "0", x2: "2", y1: 0, y2: TOP, fill: t.fg, fillOpacity: 0.07 }),
-      Plot.ruleX([line[1]], { stroke: t.fg, strokeWidth: 1.25, strokeDasharray: "3,3", strokeOpacity: 0.6 }),
-      Plot.text([line[1]], { x: (d) => d, frameAnchor: "top", dy: -14, text: () => "median",
-        fontSize: 10, fill: t.muted }),
       Plot.rect(pair, { x1: 0, x2: "scored", y1, y2: (d) => y1(d) + BAR,
         fill: (d) => ownerColor(d.abbrev), rx: 2 }),
       Plot.areaY(hist, { x: "x", y1: "lo", y2: (d) => d.lo + d.h, z: (d) => `${d.abbrev}-${d.kind}`,
@@ -597,7 +584,6 @@ function barHTML(p, side) {
 }
 
 function statusOf(p) {
-  if (p.swap) return `<span class="swap">${signed(p.swap.gain)} on ${esc(last(p.swap.over.name))}</span>`;
   if (p.state === "bye") return "Bye";
   if (p.state === "in") {
     return `<span class="on">${esc(p.game?.detail ?? "Live")}</span>` + (p.line ? ` · ${esc(p.line)}` : "");
@@ -614,8 +600,7 @@ function whoHTML(p, side) {
     `<div class="nm"><span class="n"><span class="full">${esc(p.name)}</span>` +
     `<span class="short">${esc(last(p.name))}</span></span>` +
     (inj ? `<span class="pl-inj">${inj}</span>` : "") +
-    `<span class="tm">${[p.slot === "BE" || p.slot === "FLEX" ? p.pos : "", p.nfl].filter(Boolean).join(" ")}</span></div>` +
-    `<div class="st">${statusOf(p)}</div></div>`;
+    `<span class="tm">${[p.slot === "BE" || p.slot === "FLEX" ? p.pos : "", p.nfl].filter(Boolean).join(" ")}</span></div></div>`;
 }
 
 function ptsHTML(p, side) {
@@ -623,7 +608,7 @@ function ptsHTML(p, side) {
   const main = p.played ? fmt.pts(p.got) : "–";
   const sub = p.state === "bye" ? ""
     : !p.played ? fmt.pts(p.proj)
-    : p.left > 0 ? `→ ${fmt.pts(p.liveProj)}`
+    : p.left > 0 ? fmt.pts(p.liveProj)
     : `<span class="${p.delta >= 0 ? "up" : "dn"}">${signed(p.delta)}</span>`;
   return `<div class="mu-num ${side}"><b${p.played ? "" : ' class="dim"'}>${main}</b><small>${sub}</small></div>`;
 }
@@ -632,15 +617,42 @@ const rowHTML = (x, y, slot, cls = "") =>
   `<div class="mu-row ${cls}">${whoHTML(x, "a")}${barHTML(x, "a")}${ptsHTML(x, "a")}` +
   `<div class="mu-slot">${slot}</div>${ptsHTML(y, "b")}${barHTML(y, "b")}${whoHTML(y, "b")}</div>`;
 
+/* The bench folds away, shut by default: it is the least read part of the
+   page and on a phone it doubled the table's length. The choice is kept
+   across visits and survives the minute's repaint, which rewrites the rows,
+   because it lives on #rosters as a class rather than on the rows. */
+const BENCH_KEY = "gaa-bench-open";
+let benchOpen = false;
+try { benchOpen = localStorage.getItem(BENCH_KEY) === "1"; } catch { /* no storage */ }
+let benchWired = false;
+
+function wireBench(box) {
+  if (benchWired) return;
+  benchWired = true;
+  const flip = () => {
+    benchOpen = !benchOpen;
+    try { localStorage.setItem(BENCH_KEY, benchOpen ? "1" : "0"); } catch { /* private window */ }
+    box.classList.toggle("bench-shut", !benchOpen);
+    box.querySelector(".mu-row.head.bench")?.setAttribute("aria-expanded", String(benchOpen));
+  };
+  box.addEventListener("click", (e) => { if (e.target.closest(".mu-row.head.bench")) flip(); });
+  box.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest(".mu-row.head.bench")) { e.preventDefault(); flip(); }
+  });
+}
+
 function rosters() {
   const { a, b } = M;
+  const box = el("rosters");
+  wireBench(box);
+  box.classList.toggle("bench-shut", !benchOpen);
   if (!a.starters.length && !(b?.starters.length)) {
     el("rosters").innerHTML = `<p class="loading" style="padding:0">No rosters for this week yet.</p>`;
     return;
   }
   const zip = (xs, ys) => d3.range(Math.max(xs.length, ys.length)).map((i) => [xs[i], ys[i]]);
   const tot = (s, cls) => s
-    ? `<div class="mu-num ${cls}"><b>${fmt.pts(s.scored)}</b><small>${s.final ? "" : `→ ${fmt.pts(s.proj)}`}</small></div>` : `<div></div>`;
+    ? `<div class="mu-num ${cls}"><b>${fmt.pts(s.scored)}</b><small>${s.final ? "" : fmt.pts(s.proj)}</small></div>` : `<div></div>`;
   const benchTot = (s, cls) => s
     ? `<div class="mu-num ${cls}"><b class="dim">${fmt.pts(s.benchPts)}</b></div>` : `<div></div>`;
   const head = (label, x, y) =>
@@ -651,7 +663,9 @@ function rosters() {
     head("", tot(a, "a"), tot(b, "b")) +
     zip(a.starters, b?.starters ?? []).map(([x, y]) => rowHTML(x, y, (x ?? y).slot)).join("") +
     (a.bench.length || b?.bench.length
-      ? head("Bench", benchTot(a, "a"), benchTot(b, "b")).replace("mu-row head", "mu-row head bench") +
+      ? head(`<span class="caret" aria-hidden="true"></span>Bench`, benchTot(a, "a"), benchTot(b, "b"))
+          .replace(`<div class="mu-row head">`,
+            `<div class="mu-row head bench" role="button" tabindex="0" aria-expanded="${benchOpen}">`) +
         zip(a.bench, b?.bench ?? []).map(([x, y]) => rowHTML(x, y, "BE", "bench")).join("")
       : "");
 }
@@ -659,8 +673,9 @@ function rosters() {
 /* ── totals ──────────────────────────────────────────────────────────────
    How a roster's number is made: every starter's live projection end to end,
    in the order the week is played, banked points solid and the rest faint.
-   The bar's end IS the projection in the header; the dashed tick is where it
-   stood before a ball was kicked. A starter in the red (a defence can be)
+   The bar's end IS the projection in the header. The pregame tick came off
+   2026-12-04: beside the live total it read as a second total, and the
+   ledger underneath already says how far each roster has moved. A starter in the red (a defence can be)
    starts the bar left of zero, so the end is still the true sum. */
 function build(width, t) {
   const narrow = width < 520;
@@ -684,13 +699,13 @@ function build(width, t) {
     s.end = x;
   }
   const lo = Math.min(0, d3.min(segs, (d) => d.x1) ?? 0);
-  const hi = Math.max(d3.max(pair, (s) => Math.max(s.end, s.pre)) || 1, 1) * 1.02;
+  const hi = Math.max(d3.max(pair, (s) => s.end) || 1, 1) * 1.02;
   const ml = ML, mr = 54, rowH = narrow ? 58 : 66;
   const ppu = (width - ml - mr) / (hi - lo);
   const band = rowH * 0.56;
   const fit = (d) => Math.floor(((d.x2 - d.x1) * ppu - 6) / 6.1);
   const title = (d) => `${d.p.name} (${d.p.slot})\n${fmt.pts(d.p.got)} scored` +
-    (d.p.left > 0 ? `, ${fmt.pts(d.p.liveProj)} projected` : "") + `\n${fmt.pts(d.p.proj)} before kickoff`;
+    (d.p.left > 0 ? `, ${fmt.pts(d.p.liveProj)} projected` : "");
 
   return Plot.plot({
     ...base(),
@@ -711,10 +726,8 @@ function build(width, t) {
         fill: (d) => ((d.x1 + d.x2) / 2 < d.xb ? textOn(ownerColor(d.abbrev)) : t.fg) }),
       Plot.text(labels.filter((d) => (d.x2 - d.x1) * ppu > 34), { x: (d) => (d.x1 + d.x2) / 2, y: "abbrev",
         text: (d) => (d.key === "bye" ? "" : d.key), dy: band / 2 + 9, fontSize: 9, fill: t.muted }),
-      Plot.tickX(pair.filter((s) => Math.abs(s.pre - s.end) > 0.05), { x: "pre", y: "abbrev",
-        stroke: t.fg, strokeWidth: 1.5, strokeDasharray: "2,2", title: (s) => `${fmt.pts(s.pre)} before kickoff` }),
-      Plot.text(pair, { x: (s) => Math.max(s.end, s.pre), y: "abbrev", text: (s) => fmt.pts(s.end), textAnchor: "start", dx: 6,
-        fontSize: 11, fontWeight: 700, fill: t.fg }),
+      Plot.text(pair, { x: "end", y: "abbrev",
+        text: (s) => fmt.pts(s.end), textAnchor: "start", dx: 6, fontSize: 11, fontWeight: 700, fill: t.fg }),
       Plot.text(pair, { x: lo, y: "abbrev", text: "abbrev", textAnchor: "end", dx: -8,
         fontSize: 11, fontWeight: 700, fill: (d) => ownerColor(d.abbrev) }),
       Plot.ruleX([0], { stroke: t.border }),
@@ -764,6 +777,18 @@ const drift = (which) => (width, t) => {
    the roster's projection as it moved. The white line is points actually
    banked, climbing to meet it; the dashed line is the other roster's top
    edge, for the race between the two. */
+/* The x axis of both time charts: a gridline at every window, but a label
+   only where there is room since the last one -- a two-hour Wednesday game
+   beside Thursday's printed "Wed 9:07Thu 1:05" (week 12). */
+function windowAxis(tl, plotW) {
+  const px = plotW / (tl.uMax || 1);
+  let last = -Infinity;
+  const shown = new Set();
+  for (const w of tl.windows) if ((w.u - last) * px >= 58) { shown.add(w.u); last = w.u; }
+  return { domain: [0, tl.uMax || 1], ticks: tl.windows.map((w) => w.u), grid: true, label: null,
+           tickFormat: (u) => (shown.has(u) ? tl.windows.find((w) => w.u === u)?.label ?? "" : "") };
+}
+
 function stream(width, t) {
   const narrow = width < 520;
   const { tl, pair } = M;
@@ -783,7 +808,8 @@ function stream(width, t) {
       let y = 0;
       order.forEach((o, j) => {
         const v = Math.max(0, snap.byId.get(o.playerId)?.live ?? 0);
-        bands.push({ abbrev: s.abbrev, pid: o.playerId, u: f.u, y1: y, y2: y + v, j });
+        bands.push({ abbrev: s.abbrev, pid: o.playerId, u: f.u, y1: y, y2: y + v, j, o, v,
+          got: snap.byId.get(o.playerId)?.got ?? 0, t: f.t });
         if (fi === frames.length - 1 && v > 0) ends.push({ abbrev: s.abbrev, name: last(o.name), y: y + v / 2, v });
         y += v;
       });
@@ -799,22 +825,29 @@ function stream(width, t) {
     ...base(),
     width, height: pair.length * rowH + 40,
     marginLeft: ML, marginRight: mr, marginTop: 14, marginBottom: 26,
-    x: { domain: [0, tl.uMax || 1], ticks: tl.windows.map((w) => w.u), grid: true, label: null,
-         tickFormat: (u) => tl.windows.find((w) => w.u === u)?.label ?? "" },
+    x: windowAxis(tl, width - ML - (narrow ? 66 : 88)),
     y: { domain: [0, yMax], grid: true, ticks: 4, label: null },
     fy: { domain: pair.map((s) => s.abbrev), axis: null, padding: 0.12 },
     marks: [
       Plot.areaY(bands, { ...row, y1: "y1", y2: "y2", z: "pid", fill: (d) => ownerColor(d.abbrev),
         fillOpacity: (d) => (d.j % 2 ? 0.42 : 0.68) }),
       Plot.lineY(tops, { ...row, y: "proj", stroke: (d) => ownerColor(d.abbrev), strokeWidth: 1.5 }),
-      pair.length > 1 ? Plot.lineY(tops, { ...row, fy: "opp", y: "proj", stroke: t.muted,
-        strokeWidth: 1, strokeDasharray: "3,3" }) : null,
+      // the other roster's total, over this one: in its owner's colour, since
+      // a grey dash read as a second meaning beside the Win% chart's 50% line
+      pair.length > 1 ? Plot.lineY(tops, { ...row, fy: "opp", y: "proj", stroke: (d) => ownerColor(d.abbrev),
+        strokeWidth: 1.25, strokeDasharray: "3,3" }) : null,
       Plot.lineY(tops, { ...row, y: "scored", stroke: t.fg, strokeWidth: 1.5 }),
       Plot.text(ends.filter((d) => d.v * ppu >= 11), { fy: "abbrev", x: tl.uMax, y: "y", text: "name",
         textAnchor: "start", dx: 6, fontSize: 10, fill: t.muted }),
       Plot.text(pair, { fy: "abbrev", frameAnchor: "top-left", dx: 6, dy: 4, text: "abbrev",
         fontSize: 11, fontWeight: 700, fill: (d) => ownerColor(d.abbrev), stroke: t.surface, strokeWidth: 3 }),
       Plot.ruleY([0], { stroke: t.border }),
+      /* Which band is whose. Areas take no pointer, so the tip hunts the
+         nearest band middle instead: exact inside any band taller than its
+         neighbours, at worst the next band over at a thin one's edge. */
+      Plot.tip(bands.filter((d) => d.v > 0.05), Plot.pointer({ fy: "abbrev", x: "u", y: (d) => (d.y1 + d.y2) / 2,
+        title: (d) => `${d.o.name} (${d.o.slot})\n${fmt.pts(d.got)} scored, ${fmt.pts(d.v)} projected\n` +
+          dayTime(new Date(d.t)) })),
     ],
   });
 }
@@ -840,8 +873,7 @@ function winline(width, t) {
     ...base(),
     width, height: narrow ? 190 : 230,
     marginLeft: ML, marginRight: narrow ? 66 : 88, marginTop: 14, marginBottom: 26,
-    x: { domain: [0, tl.uMax || 1], ticks: tl.windows.map((w) => w.u), grid: true, label: null,
-         tickFormat: (u) => tl.windows.find((w) => w.u === u)?.label ?? "" },
+    x: windowAxis(tl, width - ML - (narrow ? 66 : 88)),
     y: { domain: [0, 1], grid: true, ticks: 4, tickFormat: "%", label: null },
     marks: [
       Plot.areaY(ours, { x: "u", y1: 0.5, y2: (d) => Math.max(0.5, d.p), curve: "step-after",
@@ -903,7 +935,7 @@ function root() {
     const up = p.lev >= 0;
     return `<div class="mu-root">${chip(p.abbrev)}` +
       `<div class="mu-who b"><div class="nm"><span class="n">${esc(p.name)}</span><span class="tm">${p.pos} ${p.nfl ?? ""}</span></div>` +
-      `<div class="st">${statusOf({ ...p, swap: null })}</div></div>` +
+      `<div class="st">${statusOf(p)}</div></div>` +
       `<div class="pos-track" title="${esc(a.abbrev)} wins ${fmt.pct(Math.abs(p.lev))} ${up ? "more" : "less"} often ` +
         `when ${esc(last(p.name))} beats his own median finish than when he doesn't">` +
         `<span class="pos-fill ${up ? "up" : "down"}" style="background:${ownerColor(p.abbrev)};` +
