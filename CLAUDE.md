@@ -24,6 +24,8 @@ R/build-site.R     pages + shell -> _site/   (base R, no toolchain)
 R/bake-*.R         k5 package / raw snapshots -> static/archive/*.json
 R/fantasycast.R    scores ESPN's win% and ours -> static/archive/fantasycast.json
 raw/espn/          verbatim ESPN payloads, the player-level backup
+raw/legacy/        2017-18 box scores with benches, from the old R repo (unused)
+docs/              the league constitution
 raw/nfl/           NFL kickoff times, 2018- (R/snapshot-kickoffs.R)
 deploy/            compose.yml, Caddyfile, DNS notes
 ```
@@ -229,4 +231,6 @@ The site prefers an honest gap to a confident wrong number: "nothing yet" over
 stale data, and derived or estimated figures labelled as such. Check numbers
 against something independent before believing them.
 
-Git: local-only, no remote, small focused commits straight onto `master`.
+Git: small focused commits straight onto `master`, pushed to the public
+`k5cents/fantasy` on GitHub (which this replaced in December 2026; the old R
+scripts and plots are tag `legacy-r`). Public, so no secrets, ever.

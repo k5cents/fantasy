@@ -44,6 +44,12 @@ downstream needs the cookie again:
 | 2015–2017 | starters only | — | yes |
 | 2018–2025 | starters and bench, with points | yes | yes |
 
+ESPN no longer serves 2017's benches, but the league's earlier R repo scraped
+them at the time: `raw/legacy/fullbox.csv` has every rostered slot, bench
+included, with stat lines, for 2017–2018 (from tag `legacy-r` of this repo,
+`archive/data_archive/fullbox.csv`). Nothing reads it yet; it is the one way to
+put 2017 on the lineup pages.
+
 The `k5` package remains the source for the baked scores (`make history`, Mac
 only); the raw snapshot is the backup, and the source for anything player-level.
 
@@ -63,6 +69,8 @@ static/             copied verbatim to the site root: fonts/, lib/, archive/
 R/bake-history.R    k5 package → static/archive/*.json
 R/snapshot-espn.R   raw ESPN responses → raw/espn/  (needs ESPN_S2; one-off)
 raw/espn/           verbatim ESPN payloads, the player-level backup
+raw/legacy/         2017-18 box scores with benches, scraped by the old R repo
+docs/               the league constitution
 R/build-site.R      pages + shell → _site/   (base R, no toolchain)
 updater/            the R container that writes /data/ — see updater/README.md
 deploy/             compose.yml, Caddyfile, DNS notes
