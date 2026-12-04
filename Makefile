@@ -8,7 +8,7 @@ REMOTE   := ~/services/gaa
 SSH      := ssh -p $(SSH_PORT)
 PORT     := 8899
 
-.PHONY: help history lineups positions model kickoffs fantasycast snapshot render serve trade deploy site config logs status clean
+.PHONY: help check history lineups positions model kickoffs fantasycast snapshot render serve trade deploy site config logs status clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -39,6 +39,11 @@ snapshot: ## Save raw ESPN payloads for past seasons (needs ESPN_S2 in the env)
 
 render: ## Build _site/
 	@Rscript R/build-site.R
+
+check: render ## What CI runs: parse every R file, build, link modules, check links and JSON (needs node)
+	@Rscript -e 'f <- list.files(c("R", "updater"), "[.]R$$", full.names = TRUE); invisible(lapply(f, parse)); cat("ok:", length(f), "R files parse\n")'
+	@node --check R/fantasycast-sim.cjs
+	@node --experimental-vm-modules --no-warnings ci/check-site.mjs
 
 serve: render ## Build and serve locally
 	@echo "→ http://localhost:$(PORT)"

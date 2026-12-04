@@ -34,6 +34,7 @@ deploy/            compose.yml, Caddyfile, DNS notes
 
 ```
 make render     # build _site/
+make check      # what CI runs: parse R, build, link modules, check links/JSON
 make serve      # render, then serve _site/ at :8899
 make trade      # render, then serve _site/ AND /api/ at :8898 (needs fflr)
 make site       # render and rsync _site/ to k5aux
@@ -233,4 +234,7 @@ against something independent before believing them.
 
 Git: small focused commits straight onto `master`, pushed to the public
 `k5cents/fantasy` on GitHub (which this replaced in December 2026; the old R
-scripts and plots are tag `legacy-r`). Public, so no secrets, ever.
+scripts and plots are tag `legacy-r`). Public, so no secrets, ever. CI
+(`.github/workflows/`) only checks, never deploys: `make check` on every push,
+and an arm64 build of the updater image when `updater/` changes. Run
+`make check` before pushing.

@@ -1,0 +1,31 @@
+# Builds the updater image (which trade.R ships in too) when updater/ changes,
+# on an arm64 runner so it takes the same noble-aarch64 binary path the Pi
+# does -- the path that once silently fell back to compiling from source
+# (see the Dockerfile). Catches a dead fflr pin or a package that lost its
+# arm64 binary before `make config` finds out on k5aux. Builds only; the Pi
+# still builds its own image, and nothing is pushed anywhere.
+
+name: updater
+
+on:
+  push:
+    branches: [master]
+    paths: ["updater/**", ".github/workflows/updater.yml"]
+  pull_request:
+    paths: ["updater/**", ".github/workflows/updater.yml"]
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t gaa-updater updater
+      # Load what each container loads, and parse what it runs, without
+      # touching ESPN.
+      - run: |
+          docker run --rm gaa-updater Rscript -e '
+            for (p in c("fflr", "httr", "jsonlite", "tibble", "httpuv")) library(p, character.only = TRUE)
+            for (f in list.files("/app", "[.]R$", full.names = TRUE)) parse(f)
+            cat("fflr", format(packageVersion("fflr")), "\n")'
