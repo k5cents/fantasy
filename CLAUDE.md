@@ -61,7 +61,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 
 | `/data/` | one row per | key fields |
 |---|---|---|
-| `status.json` | (object) | `status`, `mode`, `season`, `week`, `complete`, `updated`, `changed`, `nextDue` |
+| `status.json` | (object) | `status`, `mode`, `season`, `week`, `complete`, `regular`, `periods`, `updated`, `changed`, `nextDue` |
 | `live.json` | team, this week | `totalPointsLive`, `totalProjectedPointsLive`, `toPlay`, `bonusWin`, `winProb` |
 | `scores.json` | team-week | `points`, `expectedWins`, `matchupId` |
 | `standings.json` | team | `wins`, `losses`, `pointsFor`, `playoffSeed`, `streakType` |
@@ -142,6 +142,12 @@ A median win is *strictly above* the week's median over every score in it. With
 an even league the line sits between the two middle scores so nobody is on it;
 with an odd one the middle team takes the loss — `Math.floor(n / 2)` clears it.
 The league has run with 8 teams and with 10, so don't hardcode 5.
+
+**Playoff weeks are not regular weeks.** `scores.json` carries them as plain
+rows; `weeksThrough()` stops at `regularWeeks(status)` so every cumulative
+number does too. A playoff round is two NFL weeks added (`periodWeeks()`), and
+the bracket is ESPN's as played 2023-25, not the constitution's: round one is
+1v4, 2v3, 5v6, 7v8, 9v10 (`p-playoffs.js` has the ladder).
 
 Normalised stats (`z`, PF+, Coach+) always compare a score to its own season,
 because league size and scoring rules drift.

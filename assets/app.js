@@ -393,7 +393,7 @@ export function lastWeekPlayed(scores) {
    here before a page claims it. Missing `complete` (a status.json written by
    an older updater) falls back to the data alone. */
 export const weeksThrough = (status, scores) =>
-  Math.min(status?.complete ?? Infinity, lastWeekPlayed(scores));
+  Math.min(status?.complete ?? Infinity, lastWeekPlayed(scores), regularWeeks(status));
 
 export const throughWeek = (status, scores) => {
   const week = weeksThrough(status, scores);
@@ -407,11 +407,33 @@ export const throughWeek = (status, scores) => {
    to come from this rather than from the raw payload, or a Sunday afternoon
    silently counts a half-finished week and the page contradicts itself: a
    2-0 record next to an H2H of 2 after one week. The live page is the one
-   place that WANTS the in-progress week, and it reads live.json instead. */
+   place that WANTS the in-progress week, and it reads live.json instead.
+
+   Regular season only (weeksThrough stops there). scores.json is fflr's pointsByScoringPeriod, which
+   carries the playoff weeks too, as plain rows with nothing to mark them --
+   so from week 14 every record, median win and season total on the site
+   would have quietly grown a playoff game (caught 2026-12-06, before the
+   first one was played). /playoffs/ reads the playoff weeks for itself. */
 export const playedScores = (scores, status) => {
   const through = weeksThrough(status, scores);
   return (scores ?? []).filter((d) => d.scoringPeriodId <= through);
 };
+
+/* The last regular-season week, and the NFL weeks each matchup period spans.
+   status.json carries both from ESPN's settings (updater/update.R); a file
+   from an older updater falls back to the shape every season since 2021 has
+   had: 13 one-week periods, then two-week playoff rounds. A regular-season
+   matchup period and its scoring week share a number; a playoff one doesn't. */
+export const regularWeeks = (status) => status?.regular ?? 13;
+
+export function periodWeeks(status, period) {
+  const got = status?.periods?.[period];
+  if (Array.isArray(got) && got.length) return got;
+  const reg = regularWeeks(status);
+  if (period <= reg) return [period];
+  const first = reg + 1 + 2 * (period - reg - 1);
+  return [first, first + 1];
+}
 
 /* ── season record, by component ─────────────────────────────────────────
    One accumulator per manager over whatever weeks are handed in -- so pass
