@@ -20,7 +20,7 @@
 
 import { Plot, ownerTag, loadJSON, responsive, base, fmt, viridis, textOn,
          sortableTable, seasonRecords, playedScores, stampSynced,
-         regularWeeks, periodWeeks } from "./app.js";
+         regularWeeks, periodWeeks, ROUND1, ROUND2, playoffSeeds, thisWeek } from "./app.js";
 import { SEED, cutOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
@@ -302,29 +302,9 @@ function paintRace(rows, R, cert, espn, weekLabel) {
    Once the seeds are set the page turns into the bracket: all ten teams, two
    rounds of two NFL weeks each, every round's score the two weeks added.
 
-   The bracket is ESPN's as it has actually been played, which is NOT the
-   constitution's (J.6 has 7 v 10 and 8 v 9). history.json, 2023-2025, the same
-   every year: round one is 1v4, 2v3, 5v6, 7v8, 9v10; round two puts the two
-   semifinal winners in the final and the losers in the third-place game, the
-   5v6 and 7v8 winners play for 5th, the 5v6 loser meets the 9v10 winner for
-   7th, and the 7v8 and 9v10 losers play the Griz Bowl. Ties go to the higher
-   seed, which is a guess (ESPN's `tiebreak` field has never been needed). */
+   The ladder (ROUND1, ROUND2) is in app.js, which /live/ and /matchup/ name
+   their games from too. */
 
-const ROUND1 = [
-  { name: "Semifinal", hi: 1, lo: 4 },
-  { name: "Semifinal", hi: 2, lo: 3 },
-  { name: "Consolation", hi: 5, lo: 6 },
-  { name: "Consolation", hi: 7, lo: 8 },
-  { name: "Consolation", hi: 9, lo: 10 },
-];
-// [W|L, round-one game]; places go to the winner and the loser
-const ROUND2 = [
-  { name: "Championship", a: ["W", 0], b: ["W", 1], places: [1, 2] },
-  { name: "Third place", a: ["L", 0], b: ["L", 1], places: [3, 4] },
-  { name: "Fifth place", a: ["W", 2], b: ["W", 3], places: [5, 6] },
-  { name: "Seventh place", a: ["L", 2], b: ["W", 4], places: [7, 8] },
-  { name: "Griz Bowl", a: ["L", 3], b: ["L", 4], places: [9, 10] },
-];
 // constitution D: the pot, by finish; the other 5% is the regular season's most points
 const PAYOUT = { 1: 0.65, 2: 0.20, 3: 0.10 };
 
@@ -344,52 +324,6 @@ function teamModel(reg) {
   const vObs = d3.variance([...means.values()]) ?? 0;
   const k = vObs > 0 ? Math.max(0, vObs - (sd * sd) / weeks) / vObs : 0;
   return { sd, k, mu: (a) => lg + k * ((means.get(a) ?? lg) - lg) };
-}
-
-/* Seeds as ESPN set them; if standings.json ever comes without a clean 1..n,
-   the regular season decides them the way J.4 says: wins, then points. */
-function seedsOf(standings, banked) {
-  const n = standings.length;
-  const s = standings.map((d) => +d.playoffSeed);
-  if (new Set(s).size === n && s.every((x) => x >= 1 && x <= n)) {
-    return [...standings].sort((a, b) => a.playoffSeed - b.playoffSeed).map((d) => d.abbrev);
-  }
-  return [...banked.values()]
-    .sort((a, b) => (b.w + b.t / 2) - (a.w + a.t / 2) || b.pf - a.pf).map((d) => d.abbrev);
-}
-
-/* This week's scores, as simulate() wants them, from whatever the feed says
-   about a two-week round. ESPN may serve `totalPointsLive` for the whole
-   matchup period or for the scoring week -- nothing recorded before
-   2026-12-06 shows which, because the log started after last year's
-   playoffs. players.json is unambiguously this week, so where it is there it
-   settles the question, and it supplies what each roster still has to come
-   too (the live projection might fold in a week nobody has played). */
-function thisWeek(live, players, week, earlier) {
-  const rows = shape(live);
-  const ps = (players ?? []).filter((p) => p.week == null || p.week === week);
-  const starters = ps.filter((p) => p.slot !== "BE");
-  const have = starters.length > 0 && rows.every((d) => starters.some((p) => p.abbrev === d.abbrev));
-  let cumulative;
-  if (have) {
-    const wk = d3.rollup(starters, (v) => d3.sum(v, (p) => +p.actual || 0), (p) => p.abbrev);
-    const near = (d, x) => Math.abs(d.scored - x);
-    cumulative = d3.sum(rows, (d) => near(d, wk.get(d.abbrev) + earlier(d.abbrev))) <
-                 d3.sum(rows, (d) => near(d, wk.get(d.abbrev)));
-  } else {
-    // in the second week every roster's matchup total is at least its first
-    cumulative = rows.every((d) => d.scored >= earlier(d.abbrev) - 0.01) &&
-                 d3.sum(rows, (d) => earlier(d.abbrev)) > 0;
-  }
-  const left = have
-    ? d3.rollup(starters, (v) => d3.sum(v, (p) => (+p.proj || 0) * (p.left ?? 0)), (p) => p.abbrev)
-    : null;
-  for (const d of rows) {
-    if (cumulative) { d.scored -= earlier(d.abbrev); d.proj -= earlier(d.abbrev); }
-    d.remaining = left ? left.get(d.abbrev) ?? 0 : Math.max(0, d.proj - d.scored);
-    d.proj = d.scored + d.remaining;
-  }
-  return { rows, players: have ? ps : null, cumulative };
 }
 
 /* Every draw plays out both rounds. `pts(t, w, s)` is team t's score in NFL
@@ -433,7 +367,7 @@ function paintBracket({ status, live, scores, standings, players, model }) {
   const allWeeks = [...r1Weeks, ...r2Weeks];
   const reg = playedScores(scores, status);
   const banked = seasonRecords(reg);
-  const seeds = seedsOf(standings, banked);
+  const seeds = playoffSeeds(standings, banked);
   const n = seeds.length;
   const idx = new Map(seeds.map((a, i) => [a, i]));
 
@@ -463,7 +397,8 @@ function paintBracket({ status, live, scores, standings, players, model }) {
       live[0].currentMatchupPeriod === period) {
     const earlier = (a) => d3.sum(roundOf(week).filter((w) => w < week),
                                   (w) => fixed.get(`${a}|${w}`) ?? 0);
-    const tw = thisWeek(live, players, week, earlier);
+    const rows = shape(live);
+    const tw = { rows, ...thisWeek(rows, players, week, earlier) };
     const started = d3.sum(tw.rows, (d) => d.scored) > 0;
     const final = started && tw.rows.every((d) => d.remaining < 0.01);
     const sim = final ? null : simulate(tw.rows, tw.players, model, { fins: d3.range(tw.rows.length) });

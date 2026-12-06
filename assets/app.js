@@ -435,6 +435,145 @@ export function periodWeeks(status, period) {
   return [first, first + 1];
 }
 
+/* ── the playoffs ────────────────────────────────────────────────────────
+   A playoff week has no median game and its matchup is a round of two NFL
+   weeks added together. /playoffs/ draws the bracket; /live/ and /matchup/
+   show the week in play, and all three name a game the same way. */
+
+export const isPlayoffWeek = (status, week = status?.week) =>
+  week != null && week > regularWeeks(status);
+
+/* The matchup period an NFL week is played in. */
+export function periodOf(status, week) {
+  const reg = regularWeeks(status);
+  if (week <= reg) return week;
+  for (let p = reg + 1; p <= reg + 4; p++) if (periodWeeks(status, p).includes(week)) return p;
+  return null;
+}
+
+/* The bracket is ESPN's as it has actually been played, which is NOT the
+   constitution's (J.6 has 7 v 10 and 8 v 9). history.json, 2023-2025, the same
+   every year: round one is 1v4, 2v3, 5v6, 7v8, 9v10; round two puts the two
+   semifinal winners in the final and the losers in the third-place game, the
+   5v6 and 7v8 winners play for 5th, the 5v6 loser meets the 9v10 winner for
+   7th, and the 7v8 and 9v10 losers play the Griz Bowl. Ties go to the higher
+   seed, which is a guess (ESPN's `tiebreak` field has never been needed). */
+export const ROUND1 = [
+  { name: "Semifinal", hi: 1, lo: 4 },
+  { name: "Semifinal", hi: 2, lo: 3 },
+  { name: "Consolation", hi: 5, lo: 6 },
+  { name: "Consolation", hi: 7, lo: 8 },
+  { name: "Consolation", hi: 9, lo: 10 },
+];
+// [W|L, round-one game]; places go to the winner and the loser
+export const ROUND2 = [
+  { name: "Championship", a: ["W", 0], b: ["W", 1], places: [1, 2] },
+  { name: "Third place", a: ["L", 0], b: ["L", 1], places: [3, 4] },
+  { name: "Fifth place", a: ["W", 2], b: ["W", 3], places: [5, 6] },
+  { name: "Seventh place", a: ["L", 2], b: ["W", 4], places: [7, 8] },
+  { name: "Griz Bowl", a: ["L", 3], b: ["L", 4], places: [9, 10] },
+];
+
+/* Seeds as ESPN set them; if standings.json ever comes without a clean 1..n,
+   the regular season decides them the way J.4 says: wins, then points.
+   `banked` is seasonRecords() over the regular season. */
+export function playoffSeeds(standings, banked) {
+  const n = standings?.length ?? 0;
+  const s = (standings ?? []).map((d) => +d.playoffSeed);
+  if (n && new Set(s).size === n && s.every((x) => x >= 1 && x <= n)) {
+    return [...standings].sort((a, b) => a.playoffSeed - b.playoffSeed).map((d) => d.abbrev);
+  }
+  return [...banked.values()]
+    .sort((a, b) => (b.w + b.t / 2) - (a.w + a.t / 2) || b.pf - a.pf).map((d) => d.abbrev);
+}
+
+/* Which bracket game each manager is in during `period`: abbrev -> { round,
+   name, label, order, opp }. Round one is named from the seeds alone; round
+   two from round one's results in scores.json, so it is empty until every
+   round-one week is in. A pairing the ladder doesn't predict gets no entry
+   -- the pages check `opp` against the scoreboard's own pairing and print no
+   name rather than a wrong one. */
+export function bracketGames(status, scores, standings, period) {
+  const out = new Map();
+  const reg = regularWeeks(status);
+  const seeds = playoffSeeds(standings, seasonRecords(playedScores(scores, status)));
+  if (seeds.length !== ROUND1.length * 2) return out;
+  const put = (round, gi, g, x, y, label) => {
+    if (!x || !y) return;
+    out.set(x, { round, name: g.name, label, order: gi, opp: y });
+    out.set(y, { round, name: g.name, label, order: gi, opp: x });
+  };
+  const r1 = ROUND1.map((g) => [seeds[g.hi - 1], seeds[g.lo - 1]]);
+  if (period === reg + 1) {
+    ROUND1.forEach((g, gi) => put(1, gi, g, ...r1[gi], `${g.name} · ${g.hi} v ${g.lo}`));
+  } else if (period === reg + 2) {
+    const weeks = periodWeeks(status, reg + 1);
+    const pts = new Map();
+    for (const d of scores ?? []) {
+      if (weeks.includes(d.scoringPeriodId)) pts.set(d.abbrev, (pts.get(d.abbrev) ?? 0) + d.points);
+    }
+    const counted = d3.rollup((scores ?? []).filter((d) => weeks.includes(d.scoringPeriodId)),
+                              (v) => v.length, (d) => d.abbrev);
+    if (!seeds.every((a) => counted.get(a) === weeks.length)) return out;
+    // the higher seed is listed first, and takes a tie
+    const W = r1.map(([hi, lo]) => (pts.get(hi) >= pts.get(lo) ? hi : lo));
+    const L = r1.map(([hi, lo], gi) => (W[gi] === hi ? lo : hi));
+    const pick = ([wl, gi]) => (wl === "W" ? W : L)[gi];
+    ROUND2.forEach((g, gi) => put(2, gi, g, pick(g.a), pick(g.b), g.name));
+  }
+  return out;
+}
+
+/* Points a manager already has in the round before `week`: the earlier
+   weeks of its matchup period, from scores.json. Zero in a round's first
+   week, and in the regular season. */
+export function roundBanked(status, scores, week) {
+  const period = periodOf(status, week);
+  if (!isPlayoffWeek(status, week) || period == null) return () => 0;
+  const earlier = periodWeeks(status, period).filter((w) => w < week);
+  const pts = new Map();
+  for (const d of scores ?? []) {
+    if (earlier.includes(d.scoringPeriodId)) pts.set(d.abbrev, (pts.get(d.abbrev) ?? 0) + d.points);
+  }
+  return (abbrev) => pts.get(abbrev) ?? 0;
+}
+
+/* Cuts live.json's rows (abbrev, scored, proj) down to this NFL week alone,
+   in place, whatever the feed says about a two-week round. ESPN may serve
+   `totalPointsLive` for the whole matchup period or for the scoring week --
+   nothing recorded before 2026-12-06 shows which, because the log started
+   after last year's playoffs. players.json is unambiguously this week, so
+   where it is there it settles the question, and it supplies what each roster
+   still has to come too (the live projection might fold in a week nobody has
+   played). `earlier(abbrev)` is the round's points before this week.
+   Returns players.json's rows for the week when they cover every roster,
+   else null, and which reading of the feed won. */
+export function thisWeek(rows, players, week, earlier) {
+  const ps = (players ?? []).filter((p) => p.week == null || p.week === week);
+  const starters = ps.filter((p) => p.slot !== "BE");
+  const have = starters.length > 0 && rows.every((d) => starters.some((p) => p.abbrev === d.abbrev));
+  let cumulative;
+  if (have) {
+    const wk = d3.rollup(starters, (v) => d3.sum(v, (p) => +p.actual || 0), (p) => p.abbrev);
+    const near = (d, x) => Math.abs(d.scored - x);
+    cumulative = d3.sum(rows, (d) => near(d, wk.get(d.abbrev) + earlier(d.abbrev))) <
+                 d3.sum(rows, (d) => near(d, wk.get(d.abbrev)));
+  } else {
+    // in the second week every roster's matchup total is at least its first
+    cumulative = rows.every((d) => d.scored >= earlier(d.abbrev) - 0.01) &&
+                 d3.sum(rows, (d) => earlier(d.abbrev)) > 0;
+  }
+  const left = have
+    ? d3.rollup(starters, (v) => d3.sum(v, (p) => (+p.proj || 0) * (p.left ?? 0)), (p) => p.abbrev)
+    : null;
+  for (const d of rows) {
+    if (cumulative) { d.scored -= earlier(d.abbrev); d.proj -= earlier(d.abbrev); }
+    d.remaining = left ? left.get(d.abbrev) ?? 0 : Math.max(0, d.proj - d.scored);
+    d.proj = d.scored + d.remaining;
+  }
+  return { players: have ? ps : null, cumulative };
+}
+
 /* ── season record, by component ─────────────────────────────────────────
    One accumulator per manager over whatever weeks are handed in -- so pass
    playedScores(), or a half-finished week counts as a result.
