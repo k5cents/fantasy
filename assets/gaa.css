@@ -833,3 +833,10 @@ h1 .meta a { color: var(--muted); }
   .mu-feed .ln { grid-column: 1 / -1; }
   .mu-root { grid-template-columns: 3.2rem minmax(0, 1.4fr) minmax(50px, 1fr) 2.2rem; gap: .5rem; }
 }
+
+/* /playoffs/: who to root for, one bubble team per row */
+.root-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: .5rem 1rem;
+            padding: .6rem 0; border-top: 1px solid var(--border); }
+.root-row:first-child { border-top: 0; padding-top: 0; }
+.root-row > div:last-child { display: grid; gap: .3rem; }
+@media (max-width: 520px) { .root-row { grid-template-columns: 1fr; } }

@@ -93,7 +93,8 @@ owners <- local({
 nav <- list(
   list(label = "Live", pages = c(Live = "/live/"), also = "/matchup/"),
   list(label = "Season",
-       pages = c(Standings = "/standings/", Scores = "/season/", Schedule = "/schedule/")),
+       pages = c(Standings = "/standings/", Playoffs = "/playoffs/", Scores = "/season/",
+                 Schedule = "/schedule/")),
   list(label = "Rosters",
        pages = c(Coaching = "/coaching/", Positions = "/positions/", Trade = "/trade/")),
   list(label = "History",
