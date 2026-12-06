@@ -65,7 +65,18 @@ export const SEED = 0x6aa5;   // fixed, so identical data never reshuffles the n
    that roster has left. ESPN's own live projection is that same sum, so in
    step they match to the second decimal, and out of step -- a stale file, a
    lineup change between the two fetches, a clock the scoreboard never served
-   -- they don't. */
+   -- they don't.
+
+   Except a defence mid-game. ESPN's live projection for one is NOT projection
+   x share left: on 2026-12-06 every roster with a defence on the field was
+   1.9-3.5 points under that sum and every roster without one matched to 0.01,
+   so the check threw the whole league onto the roster-level fallback every
+   Sunday afternoon (KIER's hump ran to 247 on 106 projected). Defence points
+   come in points-allowed tiers, not a trickle, and ESPN appears to have
+   already marked the defence down for what it has given up. Its figure sat
+   between 0 and ours in all four cases, so that much is forgiven: each
+   in-game defence lets its roster come in under the sum by up to its own
+   projection x share left, never over it. The draw still centres on ours. */
 
 const TOLERANCE = 2.5;
 
@@ -74,6 +85,7 @@ function playerDraws(rows, players, model, lcg, { sims, trust, keep }) {
 
   const index = new Map(rows.map((d, i) => [d.abbrev, i]));
   const expect = new Float64Array(rows.length);
+  const slack = new Float64Array(rows.length);   // in-game defences, see above
   const live = [];
   for (const p of players) {
     // players.json has carried the bench since 2026-12-04, for /matchup/
@@ -82,12 +94,16 @@ function playerDraws(rows, players, model, lcg, { sims, trust, keep }) {
     if (team === undefined || p.left == null) return null;
     const proj = +p.proj || 0;
     expect[team] += proj * p.left;
+    if (p.pos === "DST" && p.left > 0 && p.left < 1) slack[team] += Math.max(0, proj * p.left);
     if (p.left > 0 && proj > 0) live.push({ ...p, team, proj });
   }
   /* `trust` is for a replay from /data/log/, where the rosters and the totals
      are the same pass by construction and there is no second file to be out
      of step with. */
-  const off = trust ? 0 : d3.max(rows, (d, i) => Math.abs(d.remaining - expect[i]));
+  const off = trust ? 0 : d3.max(rows, (d, i) => {
+    const diff = d.remaining - expect[i];
+    return diff > 0 ? diff : Math.max(0, -diff - slack[i]);
+  });
   if (off > TOLERANCE) {
     console.info(`players.json is ${off.toFixed(1)} points out of step; simulating whole rosters`);
     return null;
@@ -179,17 +195,26 @@ function cholesky(m, at) {
    SPREAD was a guess at 0.7 until the archive could be asked: 1,135 full
    rosters since 2018 missed their projection by 21.1 points on 96.3, which is
    0.66 a starter. It is still one number for every position, every roster
-   drawn independently, and `toPlay` counting only starters whose game has yet
-   to KICK OFF -- so a roster with players mid-game reads zero and falls back
-   to a single chunk, the widest this gets. All three are what the player-level
-   draw above exists to fix. */
+   drawn independently, and the chunks are starters with any of their game
+   left. They were `toPlay` until 2026-12-06, but that counts only starters
+   whose game has yet to KICK OFF: at 1:53 that Sunday KIER had 86 points to
+   come from nine starters and `toPlay` said two, a 47% spread that drew a
+   finish of 247 one time in 200. players.json's `left` is the right count;
+   `toPlay` is kept for when it is missing. */
 
 const SPREAD = 0.66;
 
-function rosterDraws(rows, lcg) {
+function rosterDraws(rows, players, lcg) {
+  const going = new Map();
+  if (Array.isArray(players)) {
+    for (const p of players) {
+      if (p.slot === "BE" || !(p.left > 0) || !(+p.proj > 0)) continue;
+      going.set(p.abbrev, (going.get(p.abbrev) ?? 0) + 1);
+    }
+  }
   const draw = rows.map((d) => {
     if (d.remaining < 0.01) return null;          // finished: no spread to give
-    const chunks = Math.max(d.toPlay, 1);
+    const chunks = Math.max(going.get(d.abbrev) ?? d.toPlay, 1);
     return d3.randomGamma.source(lcg)(chunks / SPREAD ** 2,
                                       SPREAD ** 2 * d.remaining / chunks);
   });
@@ -218,7 +243,7 @@ export function simulate(rows, players, model, { sims = SIMS, trust = false, kee
 
   const lcg = d3.randomLcg(SEED);
   const byPlayer = playerDraws(rows, players, model, lcg, { sims, trust, keep });
-  const fill = byPlayer ?? rosterDraws(rows, lcg);
+  const fill = byPlayer ?? rosterDraws(rows, players, lcg);
   const kept = new Map(fins.map((i) => [i, new Float32Array(sims)]));
 
   const pWin = new Float64Array(n), pMed = new Float64Array(n);
