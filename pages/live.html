@@ -12,19 +12,20 @@ script: p-live.js
 <section>
   <h2>Matchups</h2>
   <div class="card">
+    <p class="card-note" id="mu-note" hidden></p>
     <div class="chart" id="matchups"></div>
     <nav class="mu-switch mu-links" id="matchup-links" aria-label="Each matchup, player by player"></nav>
   </div>
 </section>
 
-<section>
+<section id="s-median">
   <h2>Median</h2>
   <div class="card">
     <div class="chart" id="median"></div>
   </div>
 </section>
 
-<section>
+<section id="s-proj">
   <h2>Projected standings</h2>
   <div class="card">
     <p class="loading" id="proj-note" style="margin:0 0 .75rem;padding:0"></p>
