@@ -65,6 +65,23 @@ season_info <- function() {
       state$week   <- info$currentScoringPeriod
       state$active <- isTRUE(info$active)
     }
+    # How long the regular season is and which scoring weeks each matchup
+    # period spans, for status.json. The site can't read either off its own
+    # files: scores.json carries playoff weeks with nothing to mark them, and
+    # schedule.json only gains the playoff periods once the seeds are set
+    # (2026-12-06). Before this, every page took 13 on trust, and the two-week
+    # playoff rounds from a 2025 payload.
+    if (!is.null(state$season)) {
+      set <- tryCatch(throttled(\() espn_get(state$season, LEAGUE, list(view = "mSettings"))),
+                      error = function(e) NULL)
+      sch <- set$settings$scheduleSettings
+      if (!is.null(sch$matchupPeriodCount)) {
+        state$regular <- as.integer(sch$matchupPeriodCount)
+        # I(): write_json(auto_unbox = TRUE) would turn a one-week period's
+        # [12] into a bare 12, and the page would have two shapes to read
+        state$periods <- lapply(sch$matchupPeriods, \(w) I(as.integer(unlist(w))))
+      }
+    }
   }
   invisible(NULL)
 }

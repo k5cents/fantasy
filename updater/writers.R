@@ -141,6 +141,10 @@ write_status <- function(dir, mode, state) {
     season  = state$season,
     week    = state$week,
     complete = complete_week(state),
+    # the last regular-season matchup period, and each period's scoring weeks
+    # ({"14": [14, 15]}): playoff rounds run two NFL weeks
+    regular = state$regular,
+    periods = state$periods,
     updated = stamp(Sys.time()),
     # The loop sleeps next_delay() on this same mode the instant after this
     # returns, so this is where the countdown in the site header comes from --
