@@ -5,7 +5,7 @@
    /data/live.json, which the updater rewrites every 60 seconds while a game
    window is open and hourly the rest of the week. */
 
-import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt,
+import { Plot, ownerColor, ownerVar, ownerTag, loadJSON, responsive, base, fmt,
          sortableTable, seasonRecords, playedScores,
          stampSynced } from "./app.js";
 import { SIMS, cutOf, lineOf, simulate } from "./sim.js";
@@ -453,7 +453,7 @@ function links() {
   el("matchup-links").innerHTML = S.matchups.map((id) => {
     const pair = S.rows.filter((d) => d.matchupId === id).sort((a, b) => a.slot - b.slot);
     return `<a href="/matchup/${pair[0].abbrev}/">` + pair.map((d) =>
-      `<span class="owner" style="--owner:${ownerColor(d.abbrev)}">${d.abbrev}</span>` +
+      `<span class="owner" style="--owner:${ownerVar(d.abbrev)}">${d.abbrev}</span>` +
       `<span class="num">${fmt.pts(d.scored)}</span>`).join("") + "</a>";
   }).join("");
 }

@@ -16,7 +16,7 @@
    Like /live/, there is no build-time snapshot and the page repaints itself
    on the updater's cadence. */
 
-import { Plot, ownerColor, loadJSON, loadHistory, loadPositions, responsive, base, fmt,
+import { Plot, ownerColor, ownerVar, loadJSON, loadHistory, loadPositions, responsive, base, fmt,
          seasonRecords, playedScores, parseStamp, rivalryHref, stampSynced, textOn,
          POSITIONS, posLabel } from "./app.js";
 import { cutOf, simulate } from "./sim.js";
@@ -453,7 +453,7 @@ function odds(s) {
 
 const href = (abbrev) => `/matchup/${abbrev}/${M.cur ? "" : `?week=${M.week}`}`;
 const chip = (abbrev, extra = "") =>
-  `<span class="owner" style="--owner:${ownerColor(abbrev)}">${abbrev}${extra}</span>`;
+  `<span class="owner" style="--owner:${ownerVar(abbrev)}">${abbrev}${extra}</span>`;
 const note = (cls, html) => `<div class="${cls}" style="margin-bottom:1.5rem">${html}</div>`;
 
 function chrome() {
@@ -495,7 +495,7 @@ function score() {
   const rec = new Map((M.standings ?? []).map((d) => [d.abbrev, d]));
   const sideHTML = (s, cls) => {
     const st = rec.get(s.abbrev);
-    return `<div class="mu-side ${cls}" style="--owner:${ownerColor(s.abbrev)}">` +
+    return `<div class="mu-side ${cls}" style="--owner:${ownerVar(s.abbrev)}">` +
       `<a class="mu-name" href="/manager/${s.abbrev}/">${s.abbrev}</a>` +
       `<div class="mu-sub">${st ? `${fmt.rec(st.wins, st.losses, st.ties)} · ${fmt.ord(st.playoffSeed)}` : ""}</div></div>` +
       `<div class="mu-pts ${cls}"><b>${fmt.pts(s.scored)}</b>` +
@@ -509,8 +509,8 @@ function score() {
     `<div class="mu-mid">` +
       `<div class="mu-pct"><b>${pct(oa.win)}</b><span>${oa.live ? "win" : "result"}</span><b>${pct(ob.win)}</b></div>` +
       `<div class="mu-winbar" role="img" aria-label="${a.abbrev} ${pct(oa.win)}, ${b.abbrev} ${pct(ob.win)}">` +
-        `<span style="width:${(100 * (oa.win ?? 0.5)).toFixed(1)}%;background:${ownerColor(a.abbrev)}"></span>` +
-        `<span style="background:${ownerColor(b.abbrev)}"></span></div>` +
+        `<span style="width:${(100 * (oa.win ?? 0.5)).toFixed(1)}%;background:${ownerVar(a.abbrev)}"></span>` +
+        `<span style="background:${ownerVar(b.abbrev)}"></span></div>` +
     `</div>` + sideHTML(b, "b");
 }
 
@@ -572,7 +572,7 @@ function barHTML(p, side) {
   if (!p) return `<div></div>`;
   const pc = (v) => `${Math.max(0, Math.min(100, (100 * v) / M.scale)).toFixed(1)}%`;
   const got = Math.max(0, p.got), to = Math.max(got, p.liveProj);
-  return `<div class="mu-bar" dir="${side === "a" ? "rtl" : "ltr"}" style="--owner:${ownerColor(p.abbrev)}">` +
+  return `<div class="mu-bar" dir="${side === "a" ? "rtl" : "ltr"}" style="--owner:${ownerVar(p.abbrev)}">` +
     `<span class="got" style="width:${pc(got)}"></span>` +
     (to > got ? `<span class="more" style="inset-inline-start:${pc(got)};width:${pc(to - got)}"></span>` : "") +
     (p.hi != null ? `<span class="rng" style="inset-inline-start:${pc(Math.max(0, p.lo))};width:${pc(p.hi - Math.max(0, p.lo))}"></span>` : "") +
@@ -934,7 +934,7 @@ function root() {
       `<div class="st">${statusOf(p)}</div></div>` +
       `<div class="pos-track" title="${esc(a.abbrev)} wins ${fmt.pct(Math.abs(p.lev))} ${up ? "more" : "less"} often ` +
         `when ${esc(last(p.name))} beats his own median finish than when he doesn't">` +
-        `<span class="pos-fill ${up ? "up" : "down"}" style="background:${ownerColor(p.abbrev)};` +
+        `<span class="pos-fill ${up ? "up" : "down"}" style="background:${ownerVar(p.abbrev)};` +
         `${up ? "left:50%" : `left:${(50 - w).toFixed(1)}%`};width:${w.toFixed(1)}%"></span>` +
         `<span class="pos-zero" style="left:50%"></span></div>` +
       `<div class="pos-val">${up ? "+" : "−"}${Math.round(100 * Math.abs(p.lev))}</div></div>`;

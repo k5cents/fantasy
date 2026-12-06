@@ -1,4 +1,4 @@
-import { Plot, ownerColor, seasonBaselines, loadHistory, loadJSON, responsive, base, fmt, fail } from "./app.js";
+import { Plot, ownerColor, ownerVar, seasonBaselines, loadHistory, loadJSON, responsive, base, fmt, fail } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -46,7 +46,7 @@ const span = (o) => o.active
 const stat = (k, v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
 
 const card = (o) => `
-  <a class="owner-card" href="/manager/${o.abbrev}/" style="--owner:${ownerColor(o.abbrev)}">
+  <a class="owner-card" href="/manager/${o.abbrev}/" style="--owner:${ownerVar(o.abbrev)}">
     <div class="oc-head">
       <span class="oc-name">${o.abbrev}</span>
       <span class="oc-span">${span(o)} · ${o.years.length} season${o.years.length === 1 ? "" : "s"}</span>

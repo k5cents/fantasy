@@ -17,19 +17,50 @@ export const Plot = globalThis.Plot;
    BILL) and COLN (emerald, 10.1 from KIER) were the closest pairs; moving
    PEPE, COLN, KYLE and NICK lifted the closest active pair to 16.6. Red-green
    colour blindness barely improves (worst pair ~3 either way): ten hues can't
-   all survive it, so owner labels, not colour, carry identity there. */
+   all survive it, so owner labels, not colour, carry identity there.
+
+   Light mode has its own shade of each owner: same hue, darker, so every
+   mark clears 3:1 on the white surfaces (the dark shades managed ~1.5-2.7
+   there; PEPE's cyan and JUST's lime were close to invisible). Each shade's
+   lightness was tuned for separation, not just darkened -- darkening alone
+   squeezed the closest pair to 13.0; tuned, it is 16.6, the same as dark.
+   Hue moves at most 6 degrees so an owner reads as the same person in both. */
 
 export const OWNERS = {
   ANGS: "#e8b339", BILL: "#56a8e8", CART: "#f4795b", CHAR: "#6b7280",
   COLN: "#33ac5a", CORE: "#f472b6", JUST: "#a3e635", KIER: "#2dd4bf",
   KYLE: "#cf7bff", NICK: "#7078f5", PEPE: "#5cdefc", ROWN: "#a3a9b3",
 };
-export const ownerColor = (a) => OWNERS[a] ?? "#7a808a";
+const OWNERS_LIGHT = {
+  ANGS: "#946c00", BILL: "#3272b0", CART: "#da6144", CHAR: "#5a616e",
+  COLN: "#037227", CORE: "#bd3d85", JUST: "#718d07", KIER: "#038f78",
+  KYLE: "#a753d4", NICK: "#4041d6", PEPE: "#0590a5", ROWN: "#828791",
+};
+
+/** An owner's colour in the theme on screen, for charts and anything else
+ *  drawn from JS -- which redraws on a theme change (`onTheme`). */
+export const ownerColor = (a) => (isDark() ? OWNERS : OWNERS_LIGHT)[a] ?? "#7a808a";
+
+/** The same colour as a CSS variable, for inline styles in HTML. Chips aren't
+ *  re-rendered on a theme change, so they must follow the stylesheet instead
+ *  of baking in a hex. The variables are written once, below, from the two
+ *  palettes above, so the hexes live in one place. */
+export const ownerVar = (a) => `var(--o-${a}, #7a808a)`;
+
+{
+  const vars = (pal) => Object.entries(pal).map(([a, c]) => `--o-${a}:${c}`).join(";");
+  // the same three selectors gaa.css uses for its light values
+  const style = document.createElement("style");
+  style.textContent = `:root{${vars(OWNERS)}}` +
+    `@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){${vars(OWNERS_LIGHT)}}}` +
+    `:root[data-theme="light"]{${vars(OWNERS_LIGHT)}}`;
+  document.head.append(style);
+}
 
 /** An owner's chip, linked to their manager page. `extra` is appended inside the chip
  *  (e.g. a title star) so it shares the link. */
 export const ownerTag = (a, extra = "") =>
-  `<a class="owner" href="/manager/${a}/" style="--owner:${ownerColor(a)}">${a}${extra}</a>`;
+  `<a class="owner" href="/manager/${a}/" style="--owner:${ownerVar(a)}">${a}${extra}</a>`;
 
 /** A pair's rivalry page. Built once per pair in alphabetical order, so either
  *  argument order lands on the same page. */
@@ -37,7 +68,7 @@ export const rivalryHref = (a, b) => `/rivalry/${[a, b].sort().join("-")}/`;
 export const ownerScale = () => ({
   type: "categorical",
   domain: Object.keys(OWNERS),
-  range: Object.values(OWNERS),
+  range: Object.keys(OWNERS).map(ownerColor),
 });
 
 /* ── theme ───────────────────────────────────────────────────────────────

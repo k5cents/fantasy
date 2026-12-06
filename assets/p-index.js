@@ -1,4 +1,4 @@
-import { ownerColor, ownerTag, loadJSON, fmt, fail } from "./app.js";
+import { ownerVar, ownerTag, loadJSON, fmt, fail } from "./app.js";
 
 const d3 = globalThis.d3;
 
@@ -53,7 +53,7 @@ const latestRow = seasons.find((s) => s.seasonId === latest.seasonId && s.abbrev
 
 document.getElementById("champ-card").innerHTML = `
   <div style="display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap">
-    <div style="width:4px;align-self:stretch;min-height:56px;border-radius:2px;background:${ownerColor(latest.champion)}"></div>
+    <div style="width:4px;align-self:stretch;min-height:56px;border-radius:2px;background:${ownerVar(latest.champion)}"></div>
     <div>
       <div style="font-family:var(--display);font-weight:800;font-size:2.1rem;letter-spacing:-.02em;line-height:1.1">${latest.champion}</div>
       <div style="color:var(--muted);font-size:.87rem">${latest.seasonId} champion · beat ${latest.runnerUp} by ${fmt.pts(latest.titleMargin)}</div>

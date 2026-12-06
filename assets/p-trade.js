@@ -22,7 +22,7 @@
    2026-09-22) a lone QB's bye week scored 0 and whoever filled it looked
    like they'd won the trade. 0 turns it off. */
 
-import { Plot, ownerColor, ownerTag, responsive, base, fmt,
+import { Plot, ownerColor, ownerVar, ownerTag, responsive, base, fmt,
          segmented, fail, parseStamp } from "./app.js";
 
 const d3 = globalThis.d3;
@@ -134,7 +134,7 @@ function restore() {
 function drawPicker(side) {
   const taken = S[other(side)].team;
   el(`team-${side}`).innerHTML = S.teams.map((a) =>
-    `<button type="button" role="radio" class="owner" data-team="${a}" style="--owner:${ownerColor(a)}"` +
+    `<button type="button" role="radio" class="owner" data-team="${a}" style="--owner:${ownerVar(a)}"` +
     ` aria-checked="${S[side].team === a}"${side === "receive" && a === taken ? " disabled" : ""}>${a}</button>`,
   ).join("");
 }
@@ -146,7 +146,7 @@ function drawRoster(side) {
     box.innerHTML = `<p class="loading">${side === "give" ? "Pick your team." : "Pick a team to trade with."}</p>`;
     return;
   }
-  box.style.setProperty("--owner", ownerColor(team));
+  box.style.setProperty("--owner", ownerVar(team));
   box.innerHTML =
     `<div class="roster-head"><span></span><span>Pos</span><span>Player</span><span class="num">Wk ${S.league.week}</span></div>` +
     roster(team).map((p) => {
@@ -357,7 +357,7 @@ function drawResult() {
     // fills a hole looks like, and the count says so in plain numbers.
     const waiver = R.baseline > 0 && (s.waiverBefore || s.waiverAfter)
       ? `<div class="n waiver">waiver starts ${s.waiverBefore} → ${s.waiverAfter}</div>` : "";
-    return `<div class="tile trade-tile" style="--owner:${ownerColor(s.abbrev)}">` +
+    return `<div class="tile trade-tile" style="--owner:${ownerVar(s.abbrev)}">` +
       `<div class="k">${ownerTag(s.abbrev)} · ${span}${R.actual ? " · actual" : ""}</div>` +
       `<div class="v ${tone(s.delta)}">${signed(s.delta)}</div>` +
       `<div class="n">${n}</div>${waiver}</div>`;

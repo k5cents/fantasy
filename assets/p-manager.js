@@ -1,13 +1,12 @@
-import { Plot, ownerColor, ownerTag, rivalryHref, seasonBaselines, loadHistory, loadLineups, coachingSummary, loadJSON, responsive, base, fmt, fail, sortableTable } from "./app.js";
+import { Plot, ownerColor, ownerVar, ownerTag, rivalryHref, seasonBaselines, loadHistory, loadLineups, coachingSummary, loadJSON, responsive, base, fmt, fail, sortableTable } from "./app.js";
 
 const d3 = globalThis.d3;
 
 // filled in per owner by build-site.R, so the page never parses its own URL
 const OWNER = document.getElementById("owner-name").dataset.owner;
-const COLOR = ownerColor(OWNER);
 
 const h1 = document.getElementById("owner-name");
-h1.style.borderLeft = `6px solid ${COLOR}`;
+h1.style.borderLeft = `6px solid ${ownerVar(OWNER)}`;
 h1.style.paddingLeft = ".6rem";
 
 const [history, seasons, champions, lineups] = await Promise.all([
@@ -184,9 +183,9 @@ if (mySeasons.length) {
     marks: [
       Plot.barY(mySeasons, {
         x: "seasonId", y1: 100, y2: "pfPlus", rx: 2,
-        fill: COLOR, fillOpacity: (s) => (s.result ? 1 : s.live ? 0.3 : 0.6),
+        fill: ownerColor(OWNER), fillOpacity: (s) => (s.result ? 1 : s.live ? 0.3 : 0.6),
         // the season in progress is outlined: its bar will still move
-        stroke: (s) => (s.live ? COLOR : "none"), strokeDasharray: "3,2",
+        stroke: (s) => (s.live ? ownerColor(OWNER) : "none"), strokeDasharray: "3,2",
       }),
       Plot.ruleY([100], { stroke: t.muted }),
       // finish above a good season's bar, below a bad one's -- two marks,
