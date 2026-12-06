@@ -9,12 +9,20 @@ export const Plot = globalThis.Plot;
    Twelve owners have appeared since 2015. Each gets one colour used on every
    page -- charts, table chips, the head-to-head matrix -- so a colour means
    the same person everywhere. Hues are spaced for separation and tuned to sit
-   legibly on both the dark and light surfaces. */
+   legibly on both the dark and light surfaces.
+
+   Retired owners (CHAR, ROWN) are greys, so hue is spent only on the ten
+   who still play: two greys of different lightness keep them apart on the
+   all-time charts. Re-spaced December 2026 -- PEPE (sky, 7.7 CIEDE2000 from
+   BILL) and COLN (emerald, 10.1 from KIER) were the closest pairs; moving
+   PEPE, COLN, KYLE and NICK lifted the closest active pair to 16.6. Red-green
+   colour blindness barely improves (worst pair ~3 either way): ten hues can't
+   all survive it, so owner labels, not colour, carry identity there. */
 
 export const OWNERS = {
-  ANGS: "#e8b339", BILL: "#56a8e8", CART: "#f4795b", CHAR: "#c77dff",
-  COLN: "#34d399", CORE: "#f472b6", JUST: "#a3e635", KIER: "#2dd4bf",
-  KYLE: "#fb923c", NICK: "#8b7fe8", PEPE: "#38bdf8", ROWN: "#94a3b8",
+  ANGS: "#e8b339", BILL: "#56a8e8", CART: "#f4795b", CHAR: "#6b7280",
+  COLN: "#33ac5a", CORE: "#f472b6", JUST: "#a3e635", KIER: "#2dd4bf",
+  KYLE: "#cf7bff", NICK: "#7078f5", PEPE: "#5cdefc", ROWN: "#a3a9b3",
 };
 export const ownerColor = (a) => OWNERS[a] ?? "#7a808a";
 
