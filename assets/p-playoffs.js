@@ -1,4 +1,4 @@
-/* Playoffs: the seed race, then the seeds.
+/* Playoffs: the seed race, then the bracket.
 
    Started 2026-12-06, the Sunday of the last regular-season week, which is
    when the league watches the table hardest and when ESPN has least to say:
@@ -19,21 +19,15 @@
    says so rather than guess, and points at ESPN's odds on /standings/. */
 
 import { Plot, ownerTag, loadJSON, responsive, base, fmt, viridis, textOn,
-         sortableTable, seasonRecords, playedScores, stampSynced } from "./app.js";
-import { cutOf, simulate } from "./sim.js";
+         sortableTable, seasonRecords, playedScores, stampSynced,
+         regularWeeks, periodWeeks } from "./app.js";
+import { SEED, cutOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
 
 const POLL = { live: 60e3, rest: 5 * 60e3 };   // /live/'s cadence: same feed
 const CUT = 4;   // the top four make the winners' bracket (constitution J.4)
 
-/* The last regular-season week. ESPN's mSettings has it
-   (scheduleSettings.matchupPeriodCount, which updater/lineups.R reads) but
-   status.json doesn't carry it yet, and schedule.json can't be trusted for it:
-   ESPN adds the playoff periods to the schedule once the seeds are set, so its
-   last period stops being the last regular one the very week this page
-   changes mode. 13 since 2021; the constitution still says 12. */
-const regularWeeks = (status) => status?.regular ?? 13;
 
 const el = (id) => document.getElementById(id);
 const note = (cls, html) => `<div class="${cls}" style="margin-bottom:1.5rem">${html}</div>`;
@@ -121,7 +115,7 @@ function certainty(rows, banked, left) {
 
 /* ── seeds heatmap ───────────────────────────────────────────────────────── */
 
-function seedChart(cells, order, n) {
+function seedChart(cells, order, n, noun = "seed") {
   return (width, t) => {
     const color = viridis([0, 1]);
     const narrow = width < 520;
@@ -153,7 +147,7 @@ function seedChart(cells, order, n) {
         }),
         Plot.tip(cells, Plot.pointer({
           x: "seed", y: "abbrev",
-          title: (d) => `${d.abbrev} · ${fmt.ord(d.seed)} seed\n` +
+          title: (d) => `${d.abbrev} · ${fmt.ord(d.seed)} ${noun}\n` +
             (d.p > 0.995 ? "in every draw" : d.p < 0.0005 ? "in no draw" : `${(100 * d.p).toFixed(1)}%`),
         })),
       ],
@@ -179,15 +173,21 @@ function seedChart(cells, order, n) {
 
 /* ── state and painting ──────────────────────────────────────────────────── */
 
-let chart = null, cellsNow = [], orderNow = [], nNow = 10;
-let needsTable = null, pairsTable = null;
-
-function paintSeeds(cells, order, n) {
-  cellsNow = cells; orderNow = order; nNow = n;
-  // the closure reads the current data, so redraw() picks up a new pass
-  if (!chart) chart = responsive("#seeds", (w, t) => seedChart(cellsNow, orderNow, nNow)(w, t));
-  else chart.redraw();
+/* One heatmap per container. The closure reads `now`, so redraw() draws
+   whatever the latest pass handed over. */
+function heat(target, noun) {
+  let chart = null;
+  const now = { cells: [], order: [], n: 10 };
+  return (cells, order, n) => {
+    Object.assign(now, { cells, order, n });
+    if (!chart) chart = responsive(target, (w, t) => seedChart(now.cells, now.order, now.n, noun)(w, t));
+    else chart.redraw();
+  };
 }
+const paintSeeds = heat("#seeds", "seed");
+const paintFinish = heat("#finish", "place");
+
+let needsTable = null, pairsTable = null, potTable = null;
 
 const pctOr = (num, den) => (den > 0 ? num / den : null);
 const pctCell = (p, title = "") =>
@@ -297,26 +297,314 @@ function paintRace(rows, R, cert, espn, weekLabel) {
   else pairsTable = sortableTable("#pairs", { sort: "p", rows: pr, columns: pcols });
 }
 
-/* The regular season is done: seeds are ESPN's own (standings.json), and the
-   first round is the constitution's (J.6). The bracket itself, two-week totals
-   and finish odds, is the next thing this page should grow. */
-function paintSettled(standings) {
-  const byseed = [...standings].sort((a, b) => a.playoffSeed - b.playoffSeed);
-  const n = byseed.length;
-  paintSeeds(byseed.flatMap((d) => d3.range(n).map((k) =>
-    ({ abbrev: d.abbrev, seed: k + 1, p: d.playoffSeed === k + 1 ? 1 : 0 }))),
-    byseed.map((d) => d.abbrev), n);
-  el("seeds-note").textContent = "Final regular-season seeds.";
-  const at = (s) => byseed[s - 1]?.abbrev;
-  const games = [["1 v 4", 1, 4], ["2 v 3", 2, 3], ["5 v 6", 5, 6], ["7 v 10", 7, 10], ["8 v 9", 8, 9]]
-    .filter(([, a, b]) => at(a) && at(b))
-    .map(([game, a, b]) => ({ game, hi: at(a), lo: at(b), p: 1 }));
-  const pcols = [
-    { key: "game", label: "Game", asc: true, cell: (r) => r.game },
-    { key: "hi", label: "Matchup", asc: true, cell: (r) => `${ownerTag(r.hi)} v ${ownerTag(r.lo)}` },
+/* ── the bracket ─────────────────────────────────────────────────────────
+
+   Once the seeds are set the page turns into the bracket: all ten teams, two
+   rounds of two NFL weeks each, every round's score the two weeks added.
+
+   The bracket is ESPN's as it has actually been played, which is NOT the
+   constitution's (J.6 has 7 v 10 and 8 v 9). history.json, 2023-2025, the same
+   every year: round one is 1v4, 2v3, 5v6, 7v8, 9v10; round two puts the two
+   semifinal winners in the final and the losers in the third-place game, the
+   5v6 and 7v8 winners play for 5th, the 5v6 loser meets the 9v10 winner for
+   7th, and the 7v8 and 9v10 losers play the Griz Bowl. Ties go to the higher
+   seed, which is a guess (ESPN's `tiebreak` field has never been needed). */
+
+const ROUND1 = [
+  { name: "Semifinal", hi: 1, lo: 4 },
+  { name: "Semifinal", hi: 2, lo: 3 },
+  { name: "Consolation", hi: 5, lo: 6 },
+  { name: "Consolation", hi: 7, lo: 8 },
+  { name: "Consolation", hi: 9, lo: 10 },
+];
+// [W|L, round-one game]; places go to the winner and the loser
+const ROUND2 = [
+  { name: "Championship", a: ["W", 0], b: ["W", 1], places: [1, 2] },
+  { name: "Third place", a: ["L", 0], b: ["L", 1], places: [3, 4] },
+  { name: "Fifth place", a: ["W", 2], b: ["W", 3], places: [5, 6] },
+  { name: "Seventh place", a: ["L", 2], b: ["W", 4], places: [7, 8] },
+  { name: "Griz Bowl", a: ["L", 3], b: ["L", 4], places: [9, 10] },
+];
+// constitution D: the pot, by finish; the other 5% is the regular season's most points
+const PAYOUT = { 1: 0.65, 2: 0.20, 3: 0.10 };
+
+/* Weeks nobody has set a lineup for yet are drawn from each team's
+   regular-season scoring: a normal around its weekly average, with the
+   league's week-to-week spread around a team's own average. The average is
+   shrunk toward the league's by how much of the spread between teams is real
+   rather than thirteen weeks of luck -- the share left after taking off what
+   sd²/weeks of noise alone would give. It knows nothing of injuries or
+   who is hot; it is the honest version of "about what they've been". */
+function teamModel(reg) {
+  const by = d3.group(reg, (d) => d.abbrev);
+  const lg = d3.mean(reg, (d) => d.points);
+  const means = new Map([...by].map(([a, v]) => [a, d3.mean(v, (d) => d.points)]));
+  const sd = d3.deviation(reg, (d) => d.points - means.get(d.abbrev)) ?? 25;
+  const weeks = d3.mean([...by.values()], (v) => v.length) || 1;
+  const vObs = d3.variance([...means.values()]) ?? 0;
+  const k = vObs > 0 ? Math.max(0, vObs - (sd * sd) / weeks) / vObs : 0;
+  return { sd, k, mu: (a) => lg + k * ((means.get(a) ?? lg) - lg) };
+}
+
+/* Seeds as ESPN set them; if standings.json ever comes without a clean 1..n,
+   the regular season decides them the way J.4 says: wins, then points. */
+function seedsOf(standings, banked) {
+  const n = standings.length;
+  const s = standings.map((d) => +d.playoffSeed);
+  if (new Set(s).size === n && s.every((x) => x >= 1 && x <= n)) {
+    return [...standings].sort((a, b) => a.playoffSeed - b.playoffSeed).map((d) => d.abbrev);
+  }
+  return [...banked.values()]
+    .sort((a, b) => (b.w + b.t / 2) - (a.w + a.t / 2) || b.pf - a.pf).map((d) => d.abbrev);
+}
+
+/* This week's scores, as simulate() wants them, from whatever the feed says
+   about a two-week round. ESPN may serve `totalPointsLive` for the whole
+   matchup period or for the scoring week -- nothing recorded before
+   2026-12-06 shows which, because the log started after last year's
+   playoffs. players.json is unambiguously this week, so where it is there it
+   settles the question, and it supplies what each roster still has to come
+   too (the live projection might fold in a week nobody has played). */
+function thisWeek(live, players, week, earlier) {
+  const rows = shape(live);
+  const ps = (players ?? []).filter((p) => p.week == null || p.week === week);
+  const starters = ps.filter((p) => p.slot !== "BE");
+  const have = starters.length > 0 && rows.every((d) => starters.some((p) => p.abbrev === d.abbrev));
+  let cumulative;
+  if (have) {
+    const wk = d3.rollup(starters, (v) => d3.sum(v, (p) => +p.actual || 0), (p) => p.abbrev);
+    const near = (d, x) => Math.abs(d.scored - x);
+    cumulative = d3.sum(rows, (d) => near(d, wk.get(d.abbrev) + earlier(d.abbrev))) <
+                 d3.sum(rows, (d) => near(d, wk.get(d.abbrev)));
+  } else {
+    // in the second week every roster's matchup total is at least its first
+    cumulative = rows.every((d) => d.scored >= earlier(d.abbrev) - 0.01) &&
+                 d3.sum(rows, (d) => earlier(d.abbrev)) > 0;
+  }
+  const left = have
+    ? d3.rollup(starters, (v) => d3.sum(v, (p) => (+p.proj || 0) * (p.left ?? 0)), (p) => p.abbrev)
+    : null;
+  for (const d of rows) {
+    if (cumulative) { d.scored -= earlier(d.abbrev); d.proj -= earlier(d.abbrev); }
+    d.remaining = left ? left.get(d.abbrev) ?? 0 : Math.max(0, d.proj - d.scored);
+    d.proj = d.scored + d.remaining;
+  }
+  return { rows, players: have ? ps : null, cumulative };
+}
+
+/* Every draw plays out both rounds. `pts(t, w, s)` is team t's score in NFL
+   week w on draw s: banked, this week's simulated finish, or the team model. */
+function playBracket(seeds, r1Weeks, r2Weeks, pts, sims) {
+  const n = seeds.length;
+  const place = seeds.map(() => new Float64Array(n));
+  const r1Win = ROUND1.map(() => new Float64Array(2));          // [hi, lo]
+  const r2Occ = ROUND2.map(() => [new Map(), new Map()]);        // side -> team -> draws
+  const r2Won = ROUND2.map(() => new Map());                     // team -> draws won
+  const tot = new Float64Array(n);
+  const W = new Int8Array(ROUND1.length), L = new Int8Array(ROUND1.length);
+  const bump = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
+  const sum = (t, weeks, s) => { let x = 0; for (const w of weeks) x += pts(t, w, s); return x; };
+
+  for (let s = 0; s < sims; s++) {
+    ROUND1.forEach((g, gi) => {
+      const hi = g.hi - 1, lo = g.lo - 1;
+      const won = sum(hi, r1Weeks, s) >= sum(lo, r1Weeks, s);
+      W[gi] = won ? hi : lo; L[gi] = won ? lo : hi;
+      r1Win[gi][won ? 0 : 1]++;
+    });
+    ROUND2.forEach((g, gi) => {
+      const a = (g.a[0] === "W" ? W : L)[g.a[1]], b = (g.b[0] === "W" ? W : L)[g.b[1]];
+      bump(r2Occ[gi][0], a); bump(r2Occ[gi][1], b);
+      tot[a] = sum(a, r2Weeks, s); tot[b] = sum(b, r2Weeks, s);
+      // the higher seed is the lower index
+      const aWins = tot[a] > tot[b] || (tot[a] === tot[b] && a < b);
+      const [win, lose] = aWins ? [a, b] : [b, a];
+      bump(r2Won[gi], win);
+      place[win][g.places[0] - 1]++; place[lose][g.places[1] - 1]++;
+    });
+  }
+  return { place, r1Win, r2Occ, r2Won, sims };
+}
+
+function paintBracket({ status, live, scores, standings, players, model }) {
+  const REG = regularWeeks(status);
+  const complete = status?.complete ?? 0, week = status?.week;
+  const r1Weeks = periodWeeks(status, REG + 1), r2Weeks = periodWeeks(status, REG + 2);
+  const allWeeks = [...r1Weeks, ...r2Weeks];
+  const reg = playedScores(scores, status);
+  const banked = seasonRecords(reg);
+  const seeds = seedsOf(standings, banked);
+  const n = seeds.length;
+  const idx = new Map(seeds.map((a, i) => [a, i]));
+
+  if (!reg.length) {
+    // no season to draw the unplayed weeks from: say so, rather than odds from nothing
+    el("bracket").innerHTML = '<p class="error">Season scores are unavailable, so the bracket can\'t be drawn.</p>';
+    return;
+  }
+  if (n !== ROUND1.length * 2) {
+    el("bracket").innerHTML = `<p class="error">The bracket is drawn for ten teams; this league has ${n}.</p>`;
+    return;
+  }
+
+  // banked playoff weeks: settled, and actually scored
+  const fixed = new Map();   // "abbrev|week" -> points
+  for (const d of scores ?? []) {
+    if (allWeeks.includes(d.scoringPeriodId) && d.scoringPeriodId <= complete) {
+      fixed.set(`${d.abbrev}|${d.scoringPeriodId}`, d.points);
+    }
+  }
+  const roundOf = (w) => (r1Weeks.includes(w) ? r1Weeks : r2Weeks);
+
+  // this week, if it is a playoff week still being played and the feed is on it
+  let cur = null;
+  const period = REG + (r1Weeks.includes(week) ? 1 : 2);
+  if (allWeeks.includes(week) && week > complete && live?.length &&
+      live[0].currentMatchupPeriod === period) {
+    const earlier = (a) => d3.sum(roundOf(week).filter((w) => w < week),
+                                  (w) => fixed.get(`${a}|${w}`) ?? 0);
+    const tw = thisWeek(live, players, week, earlier);
+    const started = d3.sum(tw.rows, (d) => d.scored) > 0;
+    const final = started && tw.rows.every((d) => d.remaining < 0.01);
+    const sim = final ? null : simulate(tw.rows, tw.players, model, { fins: d3.range(tw.rows.length) });
+    const at = new Map(tw.rows.map((d, i) => [d.abbrev, i]));
+    cur = { week, rows: tw.rows, sim, at, started, final, byPlayer: sim?.byPlayer ?? false };
+  }
+
+  const tm = teamModel(reg);
+  const sims = cur?.sim?.sims ?? 20000;
+  // a second stream, so the team-model draws never shift the player draws
+  const normal = d3.randomNormal.source(d3.randomLcg(SEED + 1))(0, 1);
+  const future = allWeeks.filter((w) => !seeds.every((a) => fixed.has(`${a}|${w}`)) && w !== cur?.week);
+  const drawn = new Map(future.flatMap((w) => seeds.map((a) => {
+    const mu = tm.mu(a), arr = new Float32Array(sims);
+    for (let s = 0; s < sims; s++) arr[s] = mu + tm.sd * normal();
+    return [`${a}|${w}`, arr];
+  })));
+  const pts = (t, w, s) => {
+    const a = seeds[t], key = `${a}|${w}`;
+    if (fixed.has(key)) return fixed.get(key);
+    if (cur && w === cur.week && cur.at.has(a)) {
+      const i = cur.at.get(a);
+      return cur.sim ? cur.sim.fins.get(i)[s] : cur.rows[i].scored;
+    }
+    return drawn.get(key)?.[s] ?? tm.mu(a);
+  };
+  const B = playBracket(seeds, r1Weeks, r2Weeks, pts, sims);
+
+  /* ── header ── */
+  const last = allWeeks[allWeeks.length - 1];
+  const done = complete >= last;
+  const r = r1Weeks.includes(week) ? 1 : 2, leg = roundOf(week).indexOf(week) + 1;
+  el("meta").textContent = `${status?.season ?? ""} · ` + (done ? "final"
+    : allWeeks.includes(week) ? `round ${r}, week ${leg} of ${roundOf(week).length}` : "seeds set");
+
+  el("bracket-note").innerHTML = done ? "Final." :
+    `Each round is two NFL weeks added together. The odds are ${fmt.int(sims)} simulated playoffs: ` +
+    (cur && !cur.final ? `week ${cur.week} drawn player by player as on <a href="/live/">Live</a>, ` : "") +
+    (future.length ? `week${future.length > 1 ? "s" : ""} ${future.join(", ")} from each team's ` +
+      `regular-season average, pulled ${fmt.pct(1 - tm.k)} of the way to the league's, ` +
+      `give or take ${Math.round(tm.sd)} points a week. ` : "") +
+    "Ties go to the higher seed.";
+
+  /* ── games ── */
+  const legCell = (a, w) => {
+    const key = `${a}|${w}`;
+    if (fixed.has(key)) return fmt.pts(fixed.get(key));
+    if (cur && w === cur.week && cur.at.has(a)) {
+      const d = cur.rows[cur.at.get(a)];
+      return cur.started ? `<b title="in play">${fmt.pts(d.scored)}</b>` : "0.0";
+    }
+    return '<span style="color:var(--dim)">—</span>';
+  };
+  const total = (a, weeks) => d3.sum(weeks, (w) => {
+    if (fixed.has(`${a}|${w}`)) return fixed.get(`${a}|${w}`);
+    if (cur && w === cur.week && cur.at.has(a)) return cur.rows[cur.at.get(a)].scored;
+    return 0;
+  });
+  const settled = (weeks) => weeks.every((w) => seeds.every((a) => fixed.has(`${a}|${w}`)));
+
+  const teamRow = (a, weeks, p, decided) =>
+    `<div class="bk-team${decided == null ? "" : decided ? " won" : " lost"}">` +
+    `<span class="bk-seed">${idx.get(a) + 1}</span>${ownerTag(a)}` +
+    `<span class="bk-legs num">${weeks.map((w) => legCell(a, w)).join(" + ")}</span>` +
+    `<span class="bk-tot num">${fmt.pts(total(a, weeks))}</span>` +
+    `<span class="bk-p num">${decided != null ? (decided ? "✓" : "") : pctCell(p)}</span></div>`;
+
+  const r1Html = ROUND1.map((g, gi) => {
+    const hi = seeds[g.hi - 1], lo = seeds[g.lo - 1];
+    const over = settled(r1Weeks);
+    const ph = B.r1Win[gi][0] / sims;
+    return `<div class="bk-game"><div class="bk-name">${g.name} · ${g.hi} v ${g.lo}</div>` +
+      teamRow(hi, r1Weeks, ph, over ? ph === 1 : null) +
+      teamRow(lo, r1Weeks, 1 - ph, over ? ph === 0 : null) + "</div>";
+  }).join("");
+
+  const slotName = ([wl, gi]) => `${wl === "W" ? "Winner" : "Loser"} of ${ROUND1[gi].hi} v ${ROUND1[gi].lo}`;
+  const r2Html = ROUND2.map((g, gi) => {
+    const over = settled(r2Weeks);
+    const side = (k) => {
+      const occ = [...B.r2Occ[gi][k]].sort((x, y) => y[1] - x[1]);
+      if (occ.length === 1) {
+        const a = seeds[occ[0][0]], won = (B.r2Won[gi].get(occ[0][0]) ?? 0) / sims;
+        return teamRow(a, r2Weeks, won, over ? won === 1 : null);
+      }
+      return `<div class="bk-team bk-open"><span class="bk-seed"></span>` +
+        `<span class="bk-slot">${slotName(k ? g.b : g.a)}</span><span class="bk-cands">` +
+        occ.filter(([, c]) => c / sims >= 0.01).slice(0, 3)
+          .map(([t, c]) => `${ownerTag(seeds[t])} <span class="num">${fmt.pct(c / sims)}</span>`).join(" ") +
+        "</span></div>";
+    };
+    return `<div class="bk-game${g.places[0] === 1 ? " bk-final" : ""}">` +
+      `<div class="bk-name">${g.name}${g.places[0] === 9 ? ' <span style="color:var(--dim)">· the loser is The Griz</span>' : ""}</div>` +
+      side(0) + side(1) + "</div>";
+  }).join("");
+
+  const wk = (ws) => `week${ws.length > 1 ? "s" : ""} ${ws.join("–")}`;
+  el("bracket").innerHTML =
+    `<div class="bk-round"><h3>Round 1 <span class="meta">${wk(r1Weeks)}</span></h3>${r1Html}</div>` +
+    `<div class="bk-round"><h3>Round 2 <span class="meta">${wk(r2Weeks)}</span></h3>${r2Html}</div>`;
+
+  /* ── finish ── */
+  const cells = [], expPlace = new Map();
+  seeds.forEach((a, t) => {
+    let e = 0;
+    for (let k = 0; k < n; k++) {
+      const p = B.place[t][k] / sims;
+      cells.push({ abbrev: a, seed: k + 1, p });
+      e += (k + 1) * p;
+    }
+    expPlace.set(a, e);
+  });
+  paintFinish(cells, [...seeds].sort((x, y) => expPlace.get(x) - expPlace.get(y)), n);
+
+  /* ── the pot ── */
+  const pf = [...banked.values()].sort((x, y) => y.pf - x.pf)[0]?.abbrev;
+  const rows = seeds.map((a, t) => {
+    const p = (k) => B.place[t][k - 1] / sims;
+    return {
+      abbrev: a, seed: t + 1, title: p(1), final: p(1) + p(2), third: p(3), griz: p(10),
+      pot: PAYOUT[1] * p(1) + PAYOUT[2] * p(2) + PAYOUT[3] * p(3) + (a === pf ? 0.05 : 0),
+      pf: a === pf,
+    };
+  });
+  const cols = [
+    { key: "seed", label: "Seed", num: true, asc: true, cell: (r) => r.seed },
+    { key: "abbrev", label: "Manager", asc: true, cell: (r) => ownerTag(r.abbrev) },
+    { key: "title", label: "Title", num: true, help: "Chance of finishing 1st", cell: (r) => pctCell(r.title) },
+    { key: "final", label: "Final", num: true, help: "Chance of playing in the championship",
+      cell: (r) => pctCell(r.final) },
+    { key: "third", label: "3rd", num: true, help: "Chance of winning the third-place game",
+      cell: (r) => pctCell(r.third) },
+    { key: "pot", label: "Pot", num: true,
+      help: "Expected share of the pot (constitution D): 65% to 1st, 20% to 2nd, 10% to 3rd, " +
+            "and 5% already settled for the regular season's most points",
+      cell: (r) => `${pctCell(r.pot)}${r.pf ? ' <span class="badge" title="Most regular-season points: 5% of the pot">PF</span>' : ""}` },
+    { key: "griz", label: "Griz", num: true, help: "Chance of finishing 10th: The Griz",
+      cell: (r) => pctCell(r.griz) },
   ];
-  if (pairsTable) pairsTable.update(games);
-  else pairsTable = sortableTable("#pairs", { sort: "game", desc: false, rows: games, columns: pcols });
+  if (potTable) potTable.update(rows);
+  else potTable = sortableTable("#pot", { sort: "seed", desc: false, rows, columns: cols });
 }
 
 async function fetchAll() {
@@ -359,25 +647,27 @@ function paint({ status, live, scores, standings, sim, players, model }) {
         "These numbers are the last good ones, not live.")
     : "");
 
+  const RACE = ["race-seeds", "race-needs", "race-root", "race-pairs"];
+  const BRACKET = ["po-bracket", "po-finish", "po-pot"];
   if (complete >= REG && standings?.length) {
-    el("meta").textContent = `${season} · seeds set`;
-    ["race-needs", "race-root"].forEach((id) => show(id, false));
-    show("race-seeds", true); show("race-pairs", true);
-    paintSettled(standings);
+    RACE.forEach((id) => show(id, false));
+    BRACKET.forEach((id) => show(id, true));
+    paintBracket({ status, live, scores, standings, players, model });
     return status;
   }
+  BRACKET.forEach((id) => show(id, false));
 
   const liveWeek = live?.[0]?.currentMatchupPeriod;
   if (week !== REG || liveWeek !== REG || !scores) {
     el("meta").textContent = season ? `${season} · week ${week}` : "";
-    ["race-seeds", "race-needs", "race-root", "race-pairs"].forEach((id) => show(id, false));
+    RACE.forEach((id) => show(id, false));
     el("banner").innerHTML += note("badge",
       `Seed odds open in the final week of the regular season (week ${REG}), when every seed ` +
       "comes down to one week's points. Until then, ESPN's playoff odds are on " +
       '<a href="/standings/">Standings</a>.');
     return status;
   }
-  ["race-seeds", "race-needs", "race-root", "race-pairs"].forEach((id) => show(id, true));
+  RACE.forEach((id) => show(id, true));
 
   const rows = shape(live);
   const started = d3.sum(rows, (d) => d.scored) > 0;

@@ -840,3 +840,26 @@ h1 .meta a { color: var(--muted); }
 .root-row:first-child { border-top: 0; padding-top: 0; }
 .root-row > div:last-child { display: grid; gap: .3rem; }
 @media (max-width: 520px) { .root-row { grid-template-columns: 1fr; } }
+
+/* /playoffs/ bracket: round one beside round two, each game a card */
+.bracket { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; }
+.bk-round h3 { margin: 0 0 .6rem; font-size: .95rem; }
+.bk-round h3 .meta { color: var(--muted); font-weight: 400; font-size: .85em; margin-left: .3rem; }
+.bk-game { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+           padding: .55rem .75rem; margin-bottom: .75rem; }
+.bk-final { border-color: var(--accent); }
+.bk-name { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+           margin-bottom: .3rem; }
+.bk-team { display: grid; grid-template-columns: 1.2rem 4.6rem 1fr 3.6rem 2.6rem;
+           align-items: baseline; gap: .4rem; padding: .2rem 0; }
+.bk-team.lost { opacity: .55; }
+.bk-team.won .bk-tot { font-weight: 700; }
+.bk-seed { color: var(--dim); font-size: .8rem; text-align: right; }
+.bk-legs { color: var(--muted); font-size: .8rem; text-align: right; }
+.bk-legs b { color: var(--fg); font-weight: 600; }
+.bk-tot { text-align: right; }
+.bk-p { text-align: right; color: var(--muted); }
+.bk-open { grid-template-columns: 1.2rem 1fr; }
+.bk-slot { color: var(--dim); font-size: .8rem; grid-column: 2; }
+.bk-cands { grid-column: 2; display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
+@media (max-width: 720px) { .bracket { grid-template-columns: 1fr; } }

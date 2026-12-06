@@ -1,6 +1,6 @@
 <!--meta
 title: Playoffs — GAA
-desc: The GAA seed race: every seed's odds as the final week plays out, what each team needs, and who to root for.
+desc: The GAA playoffs: the seed race in the final week, then the bracket with every team's odds of every finish.
 script: p-playoffs.js
 -->
 <div class="page-head">
@@ -8,6 +8,22 @@ script: p-playoffs.js
 </div>
 
 <div id="banner"></div>
+
+<section id="po-bracket" hidden>
+  <h2>Bracket</h2>
+  <p class="loading" id="bracket-note" style="margin:0 0 .75rem;padding:0"></p>
+  <div class="bracket" id="bracket"></div>
+</section>
+
+<section id="po-finish" hidden>
+  <h2>Finish</h2>
+  <div class="card"><div class="chart" id="finish"></div></div>
+</section>
+
+<section id="po-pot" hidden>
+  <h2>Titles and the pot</h2>
+  <div class="card"><div class="table-wrap"><table id="pot"></table></div></div>
+</section>
 
 <section id="race-seeds">
   <h2>Seeds</h2>
