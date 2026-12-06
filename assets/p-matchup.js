@@ -18,7 +18,8 @@
 
 import { Plot, ownerColor, ownerVar, loadJSON, loadHistory, loadPositions, responsive, base, fmt,
          seasonRecords, playedScores, parseStamp, rivalryHref, stampSynced, textOn,
-         POSITIONS, posLabel } from "./app.js";
+         POSITIONS, posLabel, regularWeeks, isPlayoffWeek, periodOf, periodWeeks,
+         bracketGames, roundBanked, thisWeek } from "./app.js";
 import { cutOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
@@ -282,10 +283,11 @@ function replay() {
   return picks.map((f) => {
     const key = `${M.week}|${a.abbrev}|${f.t}`;
     if (!replays.has(key)) {
-      const pair = [a.abbrev, b.abbrev];
-      const rows = pair.map((k, i) => ({ abbrev: k, opp: pair[1 - i], matchupId: 0,
-        scored: f[k].scored, remaining: f[k].proj - f[k].scored, toPlay: 1 }));
-      const players = pair.flatMap((k) => f[k].ps.map((p) => ({ ...p, abbrev: k })));
+      const pair = [a, b];
+      // a frame is this week's players; a playoff round adds its banked week
+      const rows = pair.map((s, i) => ({ abbrev: s.abbrev, opp: pair[1 - i].abbrev, matchupId: 0,
+        scored: f[s.abbrev].scored + s.prior, remaining: f[s.abbrev].proj - f[s.abbrev].scored, toPlay: 1 }));
+      const players = pair.flatMap((s) => f[s.abbrev].ps.map((p) => ({ ...p, abbrev: s.abbrev })));
       replays.set(key, simulate(rows, players, model, { sims: REPLAY_SIMS, trust: true }).pWin[0]);
     }
     return { u: f.u, t: f.t, p: replays.get(key) };
@@ -307,12 +309,31 @@ function absorb(D) {
     const proj = Math.max(+d.totalProjectedPointsLive || 0, scored);   // as /live/
     return { i, abbrev: d.abbrev, teamId: d.teamId, matchupId: d.matchupId, scored, proj,
       remaining: proj - scored, toPlay: +d.toPlay || 0,
-      winProb: d.winProb == null ? null : +d.winProb, final: proj - scored < 0.01 };
+      winProb: d.winProb == null ? null : +d.winProb, final: proj - scored < 0.01, prior: 0 };
   });
+
+  /* A playoff week: the matchup is the round, two NFL weeks added, so the
+     score, the humps and Win% are the banked first week plus this one, as on
+     /live/ (which explains thisWeek()). The rosters, Totals and the week's
+     own charts stay this week's players -- the banked week is one number. */
+  M.playoff = null;
+  let simPlayers = players;
+  if (isPlayoffWeek(status, week)) {
+    const period = periodOf(status, week), weeks = periodWeeks(status, period);
+    const prior = roundBanked(status, D.scores, week);
+    simPlayers = thisWeek(rows, players, week, prior).players;
+    for (const d of rows) {
+      d.prior = prior(d.abbrev);
+      d.scored += d.prior; d.proj += d.prior;
+      d.final = d.remaining < 0.01;
+    }
+    M.playoff = { period, weeks, round: period - regularWeeks(status), leg: weeks.indexOf(week) + 1,
+                  games: bracketGames(status, D.scores, D.standings, period) };
+  }
   for (const pair of d3.group(rows, (d) => d.matchupId).values()) {
     pair.forEach((r, i) => { r.opp = pair[1 - i]?.abbrev ?? null; });
   }
-  const started = d3.sum(rows, (d) => d.scored) > 0;
+  const started = d3.sum(rows, (d) => d.scored - d.prior) > 0;
   const allFinal = started && rows.every((d) => d.final);
 
   Object.assign(M, { status, season, week, cur, model, log, rows, started, allFinal,
@@ -320,6 +341,11 @@ function absorb(D) {
   M.matchups = [...d3.group(rows, (d) => d.matchupId).values()];
   const a = rows.find((d) => d.abbrev === ME);
   if (!a) { M.a = M.b = null; return true; }
+  if (M.playoff) {
+    // named only where the ladder agrees with ESPN's own pairing
+    const g = M.playoff.games.get(a.abbrev);
+    M.playoff.game = g && g.opp === a.opp ? g : null;
+  }
   const b = rows.find((d) => d.abbrev === a.opp) ?? null;
   const ids = new Map([a, b].filter(Boolean).map((d) => [d.teamId, d.abbrev]));
 
@@ -381,7 +407,7 @@ function absorb(D) {
 
   /* The whole league is drawn, not just this game: the median is the other
      half of the week and it is everybody's scores. */
-  M.sim = !cur || allFinal ? null : simulate(rows, players, model, {
+  M.sim = !cur || allFinal ? null : simulate(rows, simPlayers, model, {
     keep: (p) => ids.has(p.teamId), fins: M.pair.map((d) => d.i) });
   M.left = null;
   if (M.sim?.byPlayer && M.b) leftToPlay();
@@ -460,8 +486,10 @@ function chrome() {
   const { status, week, cur, a, b } = M;
   const state = !cur ? "replayed from the log" : M.allFinal ? "final" : M.started ? "" : "not started";
   const wk = (n, label) => `<a href="/matchup/${ME}/${n === status?.week ? "" : `?week=${n}`}">${label}</a>`;
+  const po = M.playoff;
   el("meta").innerHTML = [
-    `${M.season} · week ${week}`, state,
+    po ? `${M.season} · ${po.game?.name ?? "playoffs"} · round ${po.round}, week ${po.leg} of ${po.weeks.length}`
+      : `${M.season} · week ${week}`, state,
     [week > 1 ? wk(week - 1, "‹ prev") : "", week < (status?.week ?? week) ? wk(week + 1, "next ›") : ""]
       .filter(Boolean).join(" "),
   ].filter(Boolean).join(" · ");
@@ -497,7 +525,9 @@ function score() {
     const st = rec.get(s.abbrev);
     return `<div class="mu-side ${cls}" style="--owner:${ownerVar(s.abbrev)}">` +
       `<a class="mu-name" href="/manager/${s.abbrev}/">${s.abbrev}</a>` +
-      `<div class="mu-sub">${st ? `${fmt.rec(st.wins, st.losses, st.ties)} · ${fmt.ord(st.playoffSeed)}` : ""}</div></div>` +
+      `<div class="mu-sub">${st ? `${fmt.rec(st.wins, st.losses, st.ties)} · ${fmt.ord(st.playoffSeed)}` : ""}</div>` +
+      // a playoff round's first week, already in the score beside it
+      (s.prior > 0 ? `<div class="mu-sub">${fmt.pts(s.prior)} in week ${M.playoff.weeks[0]}</div>` : "") + `</div>` +
       `<div class="mu-pts ${cls}"><b>${fmt.pts(s.scored)}</b>` +
       `<small>${s.final ? "final" : fmt.pts(s.proj)}</small></div>`;
   };
@@ -544,6 +574,9 @@ function duel(width, t) {
     marks: [
       Plot.rect(pair, { x1: 0, x2: "scored", y1, y2: (d) => y1(d) + BAR,
         fill: (d) => ownerColor(d.abbrev), rx: 2 }),
+      // a playoff round: where the banked week ends and this one begins, as on /live/
+      Plot.ruleX(pair.filter((d) => d.prior > 0), { x: "prior", y1, y2: (d) => y1(d) + BAR,
+        stroke: t.surface, strokeWidth: 2 }),
       Plot.areaY(hist, { x: "x", y1: "lo", y2: (d) => d.lo + d.h, z: (d) => `${d.abbrev}-${d.kind}`,
         curve: "basis", fill: (d) => ownerColor(d.abbrev),
         fillOpacity: (d) => (d.kind === "hit" ? 0.5 : 0.12) }),
@@ -647,8 +680,9 @@ function rosters() {
     return;
   }
   const zip = (xs, ys) => d3.range(Math.max(xs.length, ys.length)).map((i) => [xs[i], ys[i]]);
+  // this week's, in a playoff round too: the rows under it are this week's players
   const tot = (s, cls) => s
-    ? `<div class="mu-num ${cls}"><b>${fmt.pts(s.scored)}</b><small>${s.final ? "" : fmt.pts(s.proj)}</small></div>` : `<div></div>`;
+    ? `<div class="mu-num ${cls}"><b>${fmt.pts(s.scored - s.prior)}</b><small>${s.final ? "" : fmt.pts(s.proj - s.prior)}</small></div>` : `<div></div>`;
   const benchTot = (s, cls) => s
     ? `<div class="mu-num ${cls}"><b class="dim">${fmt.pts(s.benchPts)}</b></div>` : `<div></div>`;
   const head = (label, x, y) =>
@@ -656,7 +690,7 @@ function rosters() {
     `<div class="mu-slot">${label}</div>${y}<div></div><div class="mu-who b">${b ? chip(b.abbrev) : ""}</div></div>`;
 
   el("rosters").innerHTML =
-    head("", tot(a, "a"), tot(b, "b")) +
+    head(M.playoff ? `<span style="white-space:nowrap">wk ${M.week}</span>` : "", tot(a, "a"), tot(b, "b")) +
     zip(a.starters, b?.starters ?? []).map(([x, y]) => rowHTML(x, y, (x ?? y).slot)).join("") +
     (a.bench.length || b?.bench.length
       ? head(`<span class="caret" aria-hidden="true"></span>Bench`, benchTot(a, "a"), benchTot(b, "b"))
@@ -680,6 +714,15 @@ function build(width, t) {
   for (const s of pair) {
     let x = d3.sum(s.order, (p) => Math.min(0, p.liveProj));
     let run = null;
+    /* A playoff round's first week, banked: one segment, so the bar still
+       ends at the round's projection in the score above. */
+    if (s.prior > 0) {
+      const wk = M.playoff.weeks[0];
+      segs.push({ abbrev: s.abbrev, x1: x, xb: x + s.prior, x2: x + s.prior,
+        p: { name: `Week ${wk}`, label: `Week ${wk}`, slot: "banked", got: s.prior, left: 0, liveProj: s.prior } });
+      x += s.prior;
+      cuts.push({ abbrev: s.abbrev, x });
+    }
     for (const p of s.order) {
       const w = Math.max(0, p.liveProj), got = Math.min(w, Math.max(0, p.got));
       if (w <= 0) continue;
@@ -717,7 +760,7 @@ function build(width, t) {
       // a wider break between one kickoff window and the next
       Plot.tickX(cuts, { x: "x", y: "abbrev", stroke: t.surface, strokeWidth: 4 }),
       Plot.text(segs.filter((d) => fit(d) >= 4), { x: (d) => (d.x1 + d.x2) / 2, y: "abbrev",
-        text: (d) => { const n = last(d.p.name), k = fit(d); return n.length > k ? `${n.slice(0, k - 1)}…` : n; },
+        text: (d) => { const n = d.p.label ?? last(d.p.name), k = fit(d); return n.length > k ? `${n.slice(0, k - 1)}…` : n; },
         fontSize: 10, fontWeight: 600, pointerEvents: "none",
         fill: (d) => ((d.x1 + d.x2) / 2 < d.xb ? textOn(ownerColor(d.abbrev)) : t.fg) }),
       Plot.text(labels.filter((d) => (d.x2 - d.x1) * ppu > 34), { x: (d) => (d.x1 + d.x2) / 2, y: "abbrev",
@@ -1013,7 +1056,7 @@ function seasonCard() {
     stat("Matchups · median", (s) => { const r = done.get(s.abbrev); return r ? `${r.h2h} · ${r.med}` : null; }),
     stat("Seed", (s) => { const r = st.get(s.abbrev); return r ? fmt.ord(r.playoffSeed) : null; },
       (s) => -(st.get(s.abbrev)?.playoffSeed ?? 99)),
-    stat("Playoff odds", (s) => { const r = po.get(s.abbrev); return r ? fmt.pct(r.playoffPct) : null; },
+    M.playoff ? "" : stat("Playoff odds", (s) => { const r = po.get(s.abbrev); return r ? fmt.pct(r.playoffPct) : null; },
       (s) => po.get(s.abbrev)?.playoffPct ?? 0),
     stat("Points for", (s) => { const r = done.get(s.abbrev); return r ? `${fmt.pts(r.pf)} · ${fmt.ord(pfRank(s.abbrev))}` : null; },
       (s) => done.get(s.abbrev)?.pf ?? 0),
