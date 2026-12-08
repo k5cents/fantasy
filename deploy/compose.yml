@@ -79,6 +79,8 @@ services:
       TZ: "America/New_York"
     volumes:
       - ./pull.sh:/pull.sh:ro
+      # alpine/git has no tzdata, so TZ alone leaves the log in UTC.
+      - /etc/localtime:/etc/localtime:ro
       - ./pull:/state
       - ./site:/srv/site
     labels:
