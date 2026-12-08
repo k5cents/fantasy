@@ -194,7 +194,7 @@ const pctCell = (p, title = "") =>
   p == null ? '<span style="color:var(--dim)">—</span>'
   : `<span${title ? ` title="${title}"` : ""}>${p > 0.995 && p < 1 ? ">99%" : p < 0.005 && p > 0 ? "<1%" : fmt.pct(p)}</span>`;
 
-function paintRace(rows, R, cert, espn, weekLabel) {
+function paintRace(rows, R, cert, espn) {
   const { n, sims } = R;
   const cells = [], expSeed = new Map();
   rows.forEach((d, i) => {
@@ -209,10 +209,8 @@ function paintRace(rows, R, cert, espn, weekLabel) {
   const order = rows.map((d) => d.abbrev).sort((a, b) => expSeed.get(a) - expSeed.get(b));
   paintSeeds(cells, order, n);
 
-  el("seeds-note").innerHTML =
-    `Each seed's chance, from ${fmt.int(sims)} simulated finishes of ${weekLabel}, player by ` +
-    "player as on <a href=\"/live/\">Live</a>, each settled the way the standings are: wins " +
-    "(the median game included), then total points. Left of the dashed line is the winners' bracket.";
+  // the one caption the heatmap needs: what the dashed line is
+  el("seeds-note").textContent = "Left of the dashed line: the winners' bracket.";
 
   /* What it takes. +0/+1/+2 is this week's wins, and the odds beside each are
      the top four among the draws where that happened -- which is not the same
@@ -431,14 +429,6 @@ function paintBracket({ status, live, scores, standings, players, model }) {
   el("meta").textContent = `${status?.season ?? ""} · ` + (done ? "final"
     : allWeeks.includes(week) ? `round ${r}, week ${leg} of ${roundOf(week).length}` : "seeds set");
 
-  el("bracket-note").innerHTML = done ? "Final." :
-    `Each round is two NFL weeks added together. The odds are ${fmt.int(sims)} simulated playoffs: ` +
-    (cur && !cur.final ? `week ${cur.week} drawn player by player as on <a href="/live/">Live</a>, ` : "") +
-    (future.length ? `week${future.length > 1 ? "s" : ""} ${future.join(", ")} from each team's ` +
-      `regular-season average, pulled ${fmt.pct(1 - tm.k)} of the way to the league's, ` +
-      `give or take ${Math.round(tm.sd)} points a week. ` : "") +
-    "Ties go to the higher seed.";
-
   /* ── games ── */
   const legCell = (a, w) => {
     const key = `${a}|${w}`;
@@ -588,10 +578,9 @@ function paint({ status, live, scores, standings, sim, players, model }) {
   if (week !== REG || liveWeek !== REG || !scores) {
     el("meta").textContent = season ? `${season} · week ${week}` : "";
     RACE.forEach((id) => show(id, false));
+    // the empty state, which has to say something: when, and where to look meanwhile
     el("banner").innerHTML += note("badge",
-      `Seed odds open in the final week of the regular season (week ${REG}), when every seed ` +
-      "comes down to one week's points. Until then, ESPN's playoff odds are on " +
-      '<a href="/standings/">Standings</a>.');
+      `Seed odds open in week ${REG}. ESPN's playoff odds are on <a href="/standings/">Standings</a>.`);
     return status;
   }
   RACE.forEach((id) => show(id, true));
@@ -608,9 +597,8 @@ function paint({ status, live, scores, standings, sim, players, model }) {
 
   el("meta").textContent = `${season} · week ${week}` +
     (allFinal ? " · final" : started ? " · in play" : " · not started");
-  paintRace(rows, R, cert, espn, allFinal ? "the final scores" : `week ${week}`);
-  if (allFinal) el("seeds-note").textContent =
-    "Every roster is finished: these are the seeds the scoreboard gives, before stat corrections.";
+  paintRace(rows, R, cert, espn);
+  if (allFinal) el("seeds-note").textContent = "Final scores, before stat corrections.";
   return status;
 }
 
