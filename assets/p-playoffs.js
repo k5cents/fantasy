@@ -355,6 +355,72 @@ function playBracket(seeds, r1Weeks, r2Weeks, pts, sims) {
   return { place, r1Win, r2Occ, r2Won, sims };
 }
 
+/* ── the bracket, drawn ──────────────────────────────────────────────────
+
+   Rounds are columns, left to right, and the winners' bracket sits above the
+   consolation ladder in ONE grid, so on a phone the two scroll sideways
+   together and the round headings line up over both. Replaced the round-one
+   beside round-two card lists (2026-12-08), which said which game fed which
+   only in words ("Winner of 1 v 4").
+
+   It is not a knockout tree: ESPN's ladder sends every round-one LOSER on
+   too, so each game has two exits -- the winner's, drawn solid, and the
+   loser's, dashed. The rows below put each round-two game level with what
+   feeds it, so most wires run short; the consolation can't avoid one crossing
+   per pair of games (5v6's loser goes down to 7th while 7v8's winner comes up
+   to 5th), and the lanes keep those crossings to a single point rather than
+   wires running on top of each other.
+
+   Grid rows: 1 is the round headings, 2-6 the winners' bracket (each
+   semifinal spans two rows so the final can sit between them), 7 a divider,
+   8-13 the consolation. [round-one or round-two game index, grid-row]. */
+const LAYOUT = {
+  r1: [[0, "2 / 4"], [1, "4 / 6"], [2, "8 / 10"], [3, "10 / 12"], [4, "12 / 14"]],
+  r2: [[0, "3 / 5"], [1, "6"], [2, "8 / 10"], [3, "10 / 12"], [4, "12 / 14"]],
+  // the last column: who a game's winner (place 1) or loser (place 10) becomes
+  ends: [{ key: "champ", label: "Champion", game: 0, place: 1, row: "3 / 5" },
+         { key: "griz", label: "The Griz", game: 4, place: 10, row: "12 / 14" }],
+};
+/* Where in the gap between columns a wire turns, as a share of the gap. The
+   winners' exits share one lane (their vertical runs never overlap); each
+   semifinal's loser gets its own, since both run down to the third-place game. */
+const lane = (kind, r1game) => (kind === "W" ? 0.62 : r1game === 1 ? 0.2 : 0.38);
+
+/* The wires are measured off the laid-out boxes rather than computed from
+   the grid, because a box's height depends on its content (an open slot lists
+   candidates) and on the fonts. Redrawn whenever the grid's size changes --
+   which also covers the webfont arriving after the first paint. */
+let wireObserver = null;
+function wire(grid, edges) {
+  const NS = "http://www.w3.org/2000/svg";
+  const draw = () => {
+    const svg = grid.querySelector(".bk-wires");
+    const at = grid.getBoundingClientRect();
+    svg.setAttribute("width", grid.scrollWidth);
+    svg.setAttribute("height", grid.scrollHeight);
+    svg.replaceChildren(...edges.map((e) => {
+      const from = grid.querySelector(`[data-box="${e.from}"]`);
+      let to = grid.querySelector(`[data-box="${e.to}"]`);
+      if (e.side != null) to = to?.querySelector(`[data-side="${e.side}"]`) ?? to;
+      const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+      const x1 = a.right - at.left, y1 = a.top + a.height / 2 - at.top;
+      const x2 = b.left - at.left, y2 = b.top + b.height / 2 - at.top;
+      const xm = x1 + (x2 - x1) * e.lane, dy = y2 - y1;
+      const r = Math.min(6, Math.abs(dy) / 2), s = Math.sign(dy);
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", Math.abs(dy) < 1 ? `M${x1},${y1}H${x2}`
+        : `M${x1},${y1}H${xm - r}Q${xm},${y1} ${xm},${y1 + s * r}` +
+          `V${y2 - s * r}Q${xm},${y2} ${xm + r},${y2}H${x2}`);
+      path.setAttribute("class", `bk-wire ${e.kind} ${e.state}`);
+      return path;
+    }));
+  };
+  wireObserver?.disconnect();
+  wireObserver = new ResizeObserver(draw);
+  wireObserver.observe(grid);
+  draw();
+}
+
 function paintBracket({ status, live, scores, standings, players, model }) {
   const REG = regularWeeks(status);
   const complete = status?.complete ?? 0, week = status?.week;
@@ -430,62 +496,93 @@ function paintBracket({ status, live, scores, standings, players, model }) {
     : allWeeks.includes(week) ? `round ${r}, week ${leg} of ${roundOf(week).length}` : "seeds set");
 
   /* ── games ── */
-  const legCell = (a, w) => {
-    const key = `${a}|${w}`;
-    if (fixed.has(key)) return fmt.pts(fixed.get(key));
-    if (cur && w === cur.week && cur.at.has(a)) {
-      const d = cur.rows[cur.at.get(a)];
-      return cur.started ? `<b title="in play">${fmt.pts(d.scored)}</b>` : "0.0";
-    }
-    return '<span style="color:var(--dim)">—</span>';
-  };
-  const total = (a, weeks) => d3.sum(weeks, (w) => {
-    if (fixed.has(`${a}|${w}`)) return fixed.get(`${a}|${w}`);
-    if (cur && w === cur.week && cur.at.has(a)) return cur.rows[cur.at.get(a)].scored;
-    return 0;
-  });
   const settled = (weeks) => weeks.every((w) => seeds.every((a) => fixed.has(`${a}|${w}`)));
-
-  const teamRow = (a, weeks, p, decided) =>
-    `<div class="bk-team${decided == null ? "" : decided ? " won" : " lost"}">` +
-    `<span class="bk-seed">${idx.get(a) + 1}</span>${ownerTag(a)}` +
-    `<span class="bk-legs num">${weeks.map((w) => legCell(a, w)).join(" + ")}</span>` +
-    `<span class="bk-tot num">${fmt.pts(total(a, weeks))}</span>` +
+  const inPlay = (weeks) => cur && weeks.includes(cur.week) && cur.started && !cur.final;
+  const legOf = (a, w) => {
+    if (fixed.has(`${a}|${w}`)) return fixed.get(`${a}|${w}`);
+    if (cur && w === cur.week && cur.at.has(a) && cur.started) return cur.rows[cur.at.get(a)].scored;
+    return null;
+  };
+  // no score until a week of the round has begun: a 0.0 would read as a result
+  const scoreCell = (a, weeks) => {
+    const legs = weeks.map((w) => legOf(a, w));
+    if (legs.every((x) => x == null)) return '<span class="bk-tot num bk-none">—</span>';
+    return `<span class="bk-tot num${inPlay(weeks) ? " live" : ""}" ` +
+      `title="${legs.map((x) => (x == null ? "—" : fmt.pts(x))).join(" + ")}">` +
+      `${fmt.pts(d3.sum(legs))}</span>`;
+  };
+  const teamRow = (a, side, weeks, p, decided) =>
+    `<div class="bk-team${decided == null ? "" : decided ? " won" : " lost"}" data-side="${side}">` +
+    `<span class="bk-seed">${idx.get(a) + 1}</span>${ownerTag(a)}${scoreCell(a, weeks)}` +
     `<span class="bk-p num">${decided != null ? (decided ? "✓" : "") : pctCell(p)}</span></div>`;
+  const box = (key, row, col, name, body, cls = "") =>
+    `<div class="bk-game${cls}" data-box="${key}" style="grid-row:${row};grid-column:${col}">` +
+    `<div class="bk-name">${name}</div>${body}</div>`;
 
-  const r1Html = ROUND1.map((g, gi) => {
-    const hi = seeds[g.hi - 1], lo = seeds[g.lo - 1];
-    const over = settled(r1Weeks);
-    const ph = B.r1Win[gi][0] / sims;
-    return `<div class="bk-game"><div class="bk-name">${g.name} · ${g.hi} v ${g.lo}</div>` +
-      teamRow(hi, r1Weeks, ph, over ? ph === 1 : null) +
-      teamRow(lo, r1Weeks, 1 - ph, over ? ph === 0 : null) + "</div>";
-  }).join("");
-
-  const slotName = ([wl, gi]) => `${wl === "W" ? "Winner" : "Loser"} of ${ROUND1[gi].hi} v ${ROUND1[gi].lo}`;
-  const r2Html = ROUND2.map((g, gi) => {
-    const over = settled(r2Weeks);
+  const r1Over = settled(r1Weeks), r2Over = settled(r2Weeks);
+  const boxes = [];
+  for (const [gi, row] of LAYOUT.r1) {
+    const g = ROUND1[gi], ph = B.r1Win[gi][0] / sims;
+    boxes.push(box(`r1-${gi}`, row, 1, `${g.name} · ${g.hi} v ${g.lo}`,
+      teamRow(seeds[g.hi - 1], 0, r1Weeks, ph, r1Over ? ph === 1 : null) +
+      teamRow(seeds[g.lo - 1], 1, r1Weeks, 1 - ph, r1Over ? ph === 0 : null)));
+  }
+  for (const [gi, row] of LAYOUT.r2) {
+    const g = ROUND2[gi];
     const side = (k) => {
       const occ = [...B.r2Occ[gi][k]].sort((x, y) => y[1] - x[1]);
       if (occ.length === 1) {
-        const a = seeds[occ[0][0]], won = (B.r2Won[gi].get(occ[0][0]) ?? 0) / sims;
-        return teamRow(a, r2Weeks, won, over ? won === 1 : null);
+        const won = (B.r2Won[gi].get(occ[0][0]) ?? 0) / sims;
+        return teamRow(seeds[occ[0][0]], k, r2Weeks, won, r2Over ? won === 1 : null);
       }
-      return `<div class="bk-team bk-open"><span class="bk-seed"></span>` +
-        `<span class="bk-slot">${slotName(k ? g.b : g.a)}</span><span class="bk-cands">` +
-        occ.filter(([, c]) => c / sims >= 0.01).slice(0, 3)
-          .map(([t, c]) => `${ownerTag(seeds[t])} <span class="num">${fmt.pct(c / sims)}</span>`).join(" ") +
-        "</span></div>";
+      // round one still open: who could fill the slot, likeliest first
+      const [wl, r1] = k ? g.b : g.a;
+      return `<div class="bk-team bk-open" data-side="${k}">` +
+        `<span class="bk-slot">${wl === "W" ? "W" : "L"} ${ROUND1[r1].hi}v${ROUND1[r1].lo}</span>` +
+        occ.filter(([, c]) => c / sims >= 0.01).slice(0, 2)
+          .map(([t, c]) => `<span class="bk-cand">${ownerTag(seeds[t])}<span class="num">${fmt.pct(c / sims)}</span></span>`)
+          .join("") + "</div>";
     };
-    return `<div class="bk-game${g.places[0] === 1 ? " bk-final" : ""}">` +
-      `<div class="bk-name">${g.name}${g.places[0] === 9 ? ' <span style="color:var(--dim)">· the loser is The Griz</span>' : ""}</div>` +
-      side(0) + side(1) + "</div>";
-  }).join("");
+    boxes.push(box(`r2-${gi}`, row, 2, g.name, side(0) + side(1), gi === 0 ? " bk-final" : ""));
+  }
+  /* The end column: who the title game's winner and the Griz Bowl's loser
+     become. Until that's settled, the likeliest few with their odds -- the
+     same numbers as the Title and Griz columns below. */
+  let champ = null;
+  for (const e of LAYOUT.ends) {
+    const t = d3.range(n).sort((x, y) => B.place[y][e.place - 1] - B.place[x][e.place - 1]);
+    const p = (x) => B.place[x][e.place - 1] / sims;
+    const body = r2Over
+      ? `<div class="bk-who">${ownerTag(seeds[t[0]])}</div>`
+      : t.filter((x) => p(x) >= 0.01).slice(0, 3)
+          .map((x) => `<div class="bk-cand">${ownerTag(seeds[x])}<span class="num">${pctCell(p(x))}</span></div>`).join("");
+    if (r2Over && e.place === 1) champ = t[0];
+    boxes.push(`<div class="bk-end${e.place === 1 ? " bk-champ" : ""}" data-box="${e.key}" ` +
+      `style="grid-row:${e.row};grid-column:3"><div class="bk-name">${e.label}</div>${body}</div>`);
+  }
+
+  /* Wires. A round-one game's exits are "done" once round one is settled;
+     the champion's whole road -- their semifinal's winner exit and the final's
+     -- is the one drawn in the accent. */
+  const champGame = champ == null ? -1 : ROUND1.findIndex((g) => g.hi - 1 === champ || g.lo - 1 === champ);
+  const edges = [];
+  ROUND2.forEach((g, gi) => [g.a, g.b].forEach(([kind, r1], k) => edges.push({
+    from: `r1-${r1}`, to: `r2-${gi}`, side: k, kind, lane: lane(kind, r1),
+    state: kind === "W" && r1 === champGame ? "path" : r1Over ? "done" : "open",
+  })));
+  for (const e of LAYOUT.ends) {
+    edges.push({ from: `r2-${e.game}`, to: e.key, side: null, kind: e.place === 1 ? "W" : "L",
+      lane: 0.5, state: e.place === 1 && champ != null ? "path" : r2Over ? "done" : "open" });
+  }
 
   const wk = (ws) => `week${ws.length > 1 ? "s" : ""} ${ws.join("–")}`;
-  el("bracket").innerHTML =
-    `<div class="bk-round"><h3>Round 1 <span class="meta">${wk(r1Weeks)}</span></h3>${r1Html}</div>` +
-    `<div class="bk-round"><h3>Round 2 <span class="meta">${wk(r2Weeks)}</span></h3>${r2Html}</div>`;
+  el("bracket").innerHTML = '<div class="bk-scroll"><div class="bk-grid">' +
+    '<svg class="bk-wires" aria-hidden="true"></svg>' +
+    `<div class="bk-head" style="grid-column:1">Round 1 <span class="meta">${wk(r1Weeks)}</span></div>` +
+    `<div class="bk-head" style="grid-column:2">Round 2 <span class="meta">${wk(r2Weeks)}</span></div>` +
+    '<div class="bk-divider" style="grid-row:7">Consolation</div>' +
+    boxes.join("") + "</div></div>";
+  wire(el("bracket").querySelector(".bk-grid"), edges);
 
   /* ── finish ── */
   const cells = [], expPlace = new Map();

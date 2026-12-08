@@ -841,25 +841,54 @@ h1 .meta a { color: var(--muted); }
 .root-row > div:last-child { display: grid; gap: .3rem; }
 @media (max-width: 520px) { .root-row { grid-template-columns: 1fr; } }
 
-/* /playoffs/ bracket: round one beside round two, each game a card */
-.bracket { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; }
-.bk-round h3 { margin: 0 0 .6rem; font-size: .95rem; }
-.bk-round h3 .meta { color: var(--muted); font-weight: 400; font-size: .85em; margin-left: .3rem; }
-.bk-game { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-           padding: .55rem .75rem; margin-bottom: .75rem; }
-.bk-final { border-color: var(--accent); }
-.bk-name { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
-           margin-bottom: .3rem; }
-.bk-team { display: grid; grid-template-columns: 1.2rem 4.6rem 1fr 3.6rem 2.6rem;
-           align-items: baseline; gap: .4rem; padding: .2rem 0; }
-.bk-team.lost { opacity: .55; }
+/* /playoffs/ bracket: rounds as columns, wires drawn between them in an SVG
+   underneath (p-playoffs.js measures them off the boxes). The grid keeps a
+   minimum width and scrolls sideways inside .bk-scroll rather than stacking:
+   stacked, the wires would have nowhere to run, and a squeezed box wraps its
+   owner tag into its score. The wires' strokes are CSS variables, which work
+   here because this SVG is hand-built, not a Plot mark -- so they follow a
+   theme change without a redraw. */
+.bk-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: .25rem; }
+.bk-grid {
+  --bk-gap: clamp(2rem, 6vw, 4.5rem);
+  position: relative; display: grid;
+  grid-template-columns: minmax(13rem, 18rem) minmax(13rem, 18rem) minmax(7rem, 10rem);
+  column-gap: var(--bk-gap); row-gap: .6rem; align-items: center;
+  width: max-content; min-width: 100%;
+}
+.bk-wires { position: absolute; inset: 0 auto auto 0; pointer-events: none; overflow: visible; }
+.bk-wire { fill: none; stroke: var(--border); stroke-width: 1.5; }
+.bk-wire.L { stroke-dasharray: 4 3; }
+.bk-wire.done { stroke: var(--muted); }
+.bk-wire.path { stroke: var(--accent); stroke-width: 2.5; }
+.bk-head { grid-row: 1; font-weight: 600; font-size: .95rem; align-self: end; }
+.bk-head .meta, .bk-divider { color: var(--muted); font-weight: 400; font-size: .85em; }
+.bk-head .meta { margin-left: .3rem; }
+.bk-divider { grid-column: 1 / -1; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase;
+              border-top: 1px solid var(--border); padding-top: .6rem; margin-top: .4rem; }
+.bk-game, .bk-end { position: relative; background: var(--surface); border: 1px solid var(--border);
+                    border-radius: var(--radius); padding: .45rem .6rem; }
+.bk-final, .bk-champ { border-color: var(--accent); }
+.bk-name { font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+           margin-bottom: .2rem; white-space: nowrap; }
+.bk-team { display: grid; grid-template-columns: 1rem auto 1fr 2.4rem;
+           align-items: baseline; gap: .4rem; padding: .18rem 0; white-space: nowrap; }
+.bk-team.lost { opacity: .5; }
 .bk-team.won .bk-tot { font-weight: 700; }
-.bk-seed { color: var(--dim); font-size: .8rem; text-align: right; }
-.bk-legs { color: var(--muted); font-size: .8rem; text-align: right; }
-.bk-legs b { color: var(--fg); font-weight: 600; }
+.bk-seed { color: var(--dim); font-size: .78rem; text-align: right; }
 .bk-tot { text-align: right; }
-.bk-p { text-align: right; color: var(--muted); }
-.bk-open { grid-template-columns: 1.2rem 1fr; }
-.bk-slot { color: var(--dim); font-size: .8rem; grid-column: 2; }
-.bk-cands { grid-column: 2; display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
-@media (max-width: 720px) { .bracket { grid-template-columns: 1fr; } }
+.bk-tot.live { color: var(--fg); font-weight: 600; }
+.bk-none { color: var(--dim); }
+.bk-p { text-align: right; color: var(--muted); font-size: .85rem; }
+/* round two before round one is settled: the slot, then who might fill it */
+.bk-open { display: flex; flex-wrap: wrap; gap: .15rem .7rem; padding-left: 3.6rem; }
+/* hung into the padding, so a wrapped second candidate lines up under the first */
+.bk-slot { color: var(--dim); font-size: .75rem; width: 2.9rem; margin-left: -3.6rem; }
+.bk-cand { display: inline-flex; align-items: baseline; gap: .35rem; }
+.bk-cand .num { color: var(--muted); font-size: .85rem; }
+.bk-end .bk-cand { display: flex; justify-content: space-between; padding: .12rem 0; }
+.bk-who { font-size: 1.15rem; padding: .1rem 0; }
+@media (max-width: 520px) {
+  .bk-grid { --bk-gap: 2rem;
+             grid-template-columns: 12.5rem 12.5rem 7rem; }
+}
