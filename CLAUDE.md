@@ -257,3 +257,12 @@ scripts and plots are tag `legacy-r`). Public, so no secrets, ever. CI
 `site` branch when master passes (so a push to master is a deploy), and builds
 the updater image on arm64 when `updater/` changes. Run `make check` before
 pushing.
+
+Because master is a deploy, the ruleset "master is a deploy" (2026-12-08)
+gates it: anyone but a repo admin needs a PR with one approving review and a
+green `site` check, and nobody can force-push or delete it. Repo admins --
+Kiernan, and so a session on the Mac pushing as him -- bypass it, which keeps
+the straight-onto-master habit. Cloud Claude sessions push as the Claude
+GitHub App, not as Kiernan, so their work reaches the site only through a PR
+he approves; `require_last_push_approval` means a push after his approval
+needs approving again. The `site` branch isn't covered (CI force-pushes it).
