@@ -259,10 +259,15 @@ the updater image on arm64 when `updater/` changes. Run `make check` before
 pushing.
 
 Because master is a deploy, the ruleset "master is a deploy" (2026-12-08)
-gates it: anyone but a repo admin needs a PR with one approving review and a
-green `site` check, and nobody can force-push or delete it. Repo admins --
-Kiernan, and so a session on the Mac pushing as him -- bypass it, which keeps
-the straight-onto-master habit. Cloud Claude sessions push as the Claude
-GitHub App, not as Kiernan, so their work reaches the site only through a PR
-he approves; `require_last_push_approval` means a push after his approval
-needs approving again. The `site` branch isn't covered (CI force-pushes it).
+requires a PR with one approval and a green `site` check, and blocks
+force-pushes and deletion -- but repo admins bypass it, and **so does a cloud
+Claude session**: it reaches GitHub through a proxy that attaches Kiernan's
+own credential, so GitHub records its pushes and PRs as `k5cents` (checked
+2026-12-08 on the first two cloud branches), and the proxy does not limit
+which branches it can push. A cloud session can therefore deploy by pushing
+to master. That is an accepted risk (2026-12-08): the site is public and
+static, the repo holds no secrets, and the worst case is a bad page until a
+revert. Nothing that runs on the Pi (`updater/`, `deploy/`) ships without
+`make config` from the Mac. Cloud sessions should still open a PR and leave
+the merge to Kiernan; the rule is a convention, not a gate. The `site`
+branch isn't covered (CI force-pushes it).
