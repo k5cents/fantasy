@@ -53,3 +53,37 @@ services:
       FFL_LEAGUE_ID: "252353"
       PORT: "8771"
       TZ: "America/New_York"
+
+  # Deploys the site: polls the public repo's `site` branch, which CI
+  # force-pushes after a master push passes `make check`, and checks it out
+  # into ./site (pull.sh has the details). It needs only outbound HTTPS, so it
+  # sits on its own network, away from gaa-trade, with a read-only root and no
+  # capabilities. It runs as kiernan so `make site` from the Mac can still
+  # overwrite what it writes, as a manual fallback.
+  #
+  # Stock image, so Watchtower keeps it patched (homelab convention: both
+  # labels, or Watchtower only reports).
+  gaa-pull:
+    image: alpine/git:latest
+    container_name: gaa-pull
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/pull.sh"]
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [pull]
+    environment:
+      HOME: "/state"
+      INTERVAL: "120"
+      TZ: "America/New_York"
+    volumes:
+      - ./pull.sh:/pull.sh:ro
+      - ./pull:/state
+      - ./site:/srv/site
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+      - com.centurylinklabs.watchtower.monitor-only=false
+
+networks:
+  pull:

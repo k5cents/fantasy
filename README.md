@@ -5,7 +5,7 @@ The site for the Gambling Addicts Anonymous fantasy football league, served at
 
 ## How it fits together
 
-Static HTML, built on the Mac and rsynced to the Pi. Charts are
+Static HTML, built by CI and pulled by the Pi. Charts are
 [Observable Plot](https://observablehq.com/plot/), drawn client-side from JSON.
 Nothing is rendered on the Pi, and the site never needs rebuilding to show new
 numbers — current-season data is fetched at view time from `/data/`, which a
@@ -19,11 +19,18 @@ behind `/api/`.
 fantasy.k5cents.com → Cloudflare (grey cloud) → Caddy (k5hub) → k5aux.lan:8770
                                                                    │
                                                           ~/services/gaa/
-                                                           ├─ site/   ← rsynced _site/
+                                                           ├─ site/   ← checked out by gaa-pull
                                                            └─ data/   ← written by gaa-data
+
+push to master → CI: make check → force-push _site/ to branch `site`
+                                        ↑ gaa-pull polls it (git ls-remote, every 2 min)
 
 gaa-web (Caddy :8770) ── /api/* ──→ gaa-trade:8771   (compose network only)
 ```
+
+Deploys are pulled, never pushed: CI holds no secrets and nothing outside
+the house can log in to k5aux. The `site` branch is the built site as last
+deployed; don't commit to it by hand.
 
 ## Data
 
@@ -72,7 +79,7 @@ raw/espn/           verbatim ESPN payloads, the player-level backup
 raw/legacy/         2017-18 box scores with benches, scraped by the old R repo
 R/build-site.R      pages + shell → _site/   (base R, no toolchain)
 updater/            the R container that writes /data/ — see updater/README.md
-deploy/             compose.yml, Caddyfile, DNS notes
+deploy/             compose.yml, Caddyfile, pull.sh (the site deploy), DNS notes
 ```
 
 ## Working on it
@@ -81,7 +88,9 @@ deploy/             compose.yml, Caddyfile, DNS notes
 make serve      # build and preview at localhost:8899
 make trade      # the same, plus the trade API, at localhost:8898
 make history    # re-bake the archive after updating the k5 package
-make deploy     # push config and site to k5aux
+git push        # deploys the site (CI builds it, k5aux pulls it)
+make config     # push compose/Caddy/updater changes to k5aux
+make site       # fallback: rsync a local build straight to k5aux
 make logs       # tail the containers
 ```
 

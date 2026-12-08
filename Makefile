@@ -1,6 +1,9 @@
 # GAA — fantasy.k5cents.com
 #
-# The site is built here and rsynced to k5aux; nothing is rendered on the Pi.
+# A push to master deploys the site: CI builds it and publishes the `site`
+# branch, and gaa-pull on k5aux checks that out within a couple of minutes.
+# `make site` still rsyncs a local build straight to k5aux, as a fallback.
+# Anything under updater/ or deploy/ still needs `make config` from here.
 
 HOST     := k5aux
 SSH_PORT := 55
@@ -53,13 +56,15 @@ trade: render ## Build and serve locally WITH the trade API (needs fflr)
 	@echo "→ http://localhost:8898/trade/"
 	@SITE_DIR=_site PORT=8898 Rscript updater/trade.R
 
-site: render ## Push _site/ to k5aux — instant, no container touched
+site: render ## Fallback: rsync a local build to k5aux (a master push deploys by itself)
 	@$(SSH) $(HOST) 'mkdir -p $(REMOTE)/site $(REMOTE)/data'
 	rsync -rt --delete --exclude 'data/' -e '$(SSH)' _site/ $(HOST):$(REMOTE)/site/
 	@echo "→ https://fantasy.k5cents.com"
 
 config: ## Push compose/Caddy config + updater and rebuild the stack
-	@$(SSH) $(HOST) 'mkdir -p $(REMOTE)/site $(REMOTE)/data'
+	@# pull/ must exist before compose starts gaa-pull, or Docker creates the
+	@# bind-mount source as root and the container (uid 1000) can't write it.
+	@$(SSH) $(HOST) 'mkdir -p $(REMOTE)/site $(REMOTE)/data $(REMOTE)/pull'
 	rsync -rt -e '$(SSH)' deploy/ $(HOST):$(REMOTE)/
 	rsync -rt --exclude '__pycache__' -e '$(SSH)' updater/ $(HOST):$(REMOTE)/updater/
 	$(SSH) $(HOST) 'cd $(REMOTE) && docker compose up -d --build'

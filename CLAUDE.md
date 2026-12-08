@@ -1,7 +1,7 @@
 # GAA
 
 The static site for a fantasy football league (ESPN league 252353, 2015–), at
-**fantasy.k5cents.com**. Built on the Mac, rsynced to a Pi (`k5aux`). Charts
+**fantasy.k5cents.com**. Built by CI, pulled by a Pi (`k5aux`). Charts
 are Observable Plot drawn client-side from JSON; nothing renders on the Pi, and
 the site never needs rebuilding to show new numbers — a small R container
 rewrites `/data/` on a schedule and pages fetch it at view time.
@@ -26,7 +26,7 @@ R/fantasycast.R    scores ESPN's win% and ours -> static/archive/fantasycast.jso
 raw/espn/          verbatim ESPN payloads, the player-level backup
 raw/legacy/        2017-18 box scores with benches, from the old R repo (unused)
 raw/nfl/           NFL kickoff times, 2018- (R/snapshot-kickoffs.R)
-deploy/            compose.yml, Caddyfile, DNS notes
+deploy/            compose.yml, Caddyfile, pull.sh (the site deploy), DNS notes
 ```
 
 ## Commands
@@ -36,7 +36,7 @@ make render     # build _site/
 make check      # what CI runs: parse R, build, link modules, check links/JSON
 make serve      # render, then serve _site/ at :8899
 make trade      # render, then serve _site/ AND /api/ at :8898 (needs fflr)
-make site       # render and rsync _site/ to k5aux
+make site       # fallback deploy: render and rsync _site/ to k5aux
 make config     # push updater + compose/Caddy config, rebuild the stack
 make deploy     # config + site
 make history    # re-bake static/archive/*.json (Mac only, needs the k5 package)
@@ -193,10 +193,20 @@ one, and it has already run.
 
 ## Deploying and the updater
 
-**`make site` does not deploy the updater** -- or `trade.R`, which ships in the
-same image. Anything under `updater/` needs
-`make config` (or `make deploy`), or the Pi keeps running the old container and
-`/data/` silently keeps its old shape.
+**A push to `master` deploys the site.** `check.yml` runs `make check`, then
+force-pushes the built `_site/` as the one-commit orphan branch `site`;
+`gaa-pull` on k5aux (`deploy/pull.sh`) polls that branch every two minutes and
+checks it out into `~/services/gaa/site`. It is a pull so that CI holds no
+secrets and nothing outside the house can log in to k5aux -- pushing from CI
+over SSH was rejected (2026-12-08) because k5aux's key opens the rest of the
+rack. Never commit to `site` by hand. `make site` still rsyncs a local build
+as a fallback; the next master push overwrites it.
+
+**Neither deploys the updater** -- or `trade.R`, which ships in the same
+image, or `deploy/` itself. Anything under `updater/` or `deploy/` needs
+`make config` (or `make deploy`) from the Mac, or the Pi keeps running the old
+container and `/data/` silently keeps its old shape. That stays manual on
+purpose: it is the one path that runs new code on the host.
 
 `updater/update.R` is PID 1 in a loop, not cron, because the cadence depends on
 the data. `updater/README.md` documents each file and its cadence. Its
@@ -243,6 +253,7 @@ against something independent before believing them.
 Git: small focused commits straight onto `master`, pushed to the public
 `k5cents/fantasy` on GitHub (which this replaced in December 2026; the old R
 scripts and plots are tag `legacy-r`). Public, so no secrets, ever. CI
-(`.github/workflows/`) only checks, never deploys: `make check` on every push,
-and an arm64 build of the updater image when `updater/` changes. Run
-`make check` before pushing.
+(`.github/workflows/`) runs `make check` on every push and PR, publishes the
+`site` branch when master passes (so a push to master is a deploy), and builds
+the updater image on arm64 when `updater/` changes. Run `make check` before
+pushing.
