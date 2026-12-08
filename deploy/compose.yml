@@ -76,10 +76,11 @@ services:
     environment:
       HOME: "/state"
       INTERVAL: "120"
-      TZ: "America/New_York"
+      # No TZ: without tzdata, musl can't resolve a zone name and falls back
+      # to UTC, ignoring the mounted /etc/localtime that it otherwise reads.
     volumes:
       - ./pull.sh:/pull.sh:ro
-      # alpine/git has no tzdata, so TZ alone leaves the log in UTC.
+      # alpine/git has no tzdata, so the host's zone comes in by file.
       - /etc/localtime:/etc/localtime:ro
       - ./pull:/state
       - ./site:/srv/site
