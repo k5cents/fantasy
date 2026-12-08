@@ -18,6 +18,12 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv/site:ro
       - ./data:/srv/data:ro
+    # Stock Caddy, so Watchtower keeps it patched. The homelab's Watchtower
+    # table listed gaa-web as auto-updated from 2026-10-24, but the labels
+    # were never here, so it wasn't (found 2026-12-08).
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+      - com.centurylinklabs.watchtower.monitor-only=false
 
   gaa-data:
     build: ./updater
