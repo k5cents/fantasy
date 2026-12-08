@@ -86,8 +86,8 @@ write_json_at(weekly, "weekly.json")
 # seasons -----------------------------------------------------------------
 # Champion and runner-up come from the single WINNERS_BRACKET matchup in each
 # season's final matchup period -- verified to be exactly one game in all 11
-# seasons. Last place ("The Griz") is deliberately NOT derived: the constitution
-# defines it through the consolation ladder, and recovering placement from
+# seasons. Last place ("The Griz") is deliberately NOT derived: it is decided
+# through the consolation ladder, and recovering placement from
 # matchupId ordering is an inference this data can't confirm.
 
 finals <- matchups |>

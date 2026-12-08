@@ -25,7 +25,6 @@ R/bake-*.R         k5 package / raw snapshots -> static/archive/*.json
 R/fantasycast.R    scores ESPN's win% and ours -> static/archive/fantasycast.json
 raw/espn/          verbatim ESPN payloads, the player-level backup
 raw/legacy/        2017-18 box scores with benches, from the old R repo (unused)
-docs/              the league constitution
 raw/nfl/           NFL kickoff times, 2018- (R/snapshot-kickoffs.R)
 deploy/            compose.yml, Caddyfile, DNS notes
 ```
@@ -146,8 +145,11 @@ The league has run with 8 teams and with 10, so don't hardcode 5.
 **Playoff weeks are not regular weeks.** `scores.json` carries them as plain
 rows; `weeksThrough()` stops at `regularWeeks(status)` so every cumulative
 number does too. A playoff round is two NFL weeks added (`periodWeeks()`), and
-the bracket is ESPN's as played 2023-25, not the constitution's: round one is
-1v4, 2v3, 5v6, 7v8, 9v10 (`p-playoffs.js` has the ladder).
+the bracket is ESPN's as played 2023-25: round one is 1v4, 2v3, 5v6, 7v8,
+9v10 (`app.js` has the ladder). There is no written rulebook any more -- the
+constitution was deleted in December 2026 as long out of date ($100,
+winner-take-all, a different consolation bracket) -- so take a rule from what
+was actually played, or ask.
 
 Normalised stats (`z`, PF+, Coach+) always compare a score to its own season,
 because league size and scoring rules drift.

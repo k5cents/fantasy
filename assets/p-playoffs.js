@@ -10,7 +10,7 @@
    needs a season model: /live/'s own player-by-player simulation (sim.js)
    draws every roster's finish together, and each draw is settled the way the
    standings are -- wins banked, plus the matchup, plus the median game, then
-   total points to break a tie (constitution J.4.1) -- and ranked. Counting the
+   total points to break a tie -- and ranked. Counting the
    ranks over 20,000 draws is the seed odds; counting them again split by one
    game's result is who to root for.
 
@@ -26,7 +26,7 @@ import { SEED, cutOf, simulate } from "./sim.js";
 const d3 = globalThis.d3;
 
 const POLL = { live: 60e3, rest: 5 * 60e3 };   // /live/'s cadence: same feed
-const CUT = 4;   // the top four make the winners' bracket (constitution J.4)
+const CUT = 4;   // the top four make the winners' bracket
 
 
 const el = (id) => document.getElementById(id);
@@ -187,7 +187,7 @@ function heat(target, noun) {
 const paintSeeds = heat("#seeds", "seed");
 const paintFinish = heat("#finish", "place");
 
-let needsTable = null, pairsTable = null, potTable = null;
+let needsTable = null, pairsTable = null, titleTable = null;
 
 const pctOr = (num, den) => (den > 0 ? num / den : null);
 const pctCell = (p, title = "") =>
@@ -304,9 +304,6 @@ function paintRace(rows, R, cert, espn, weekLabel) {
 
    The ladder (ROUND1, ROUND2) is in app.js, which /live/ and /matchup/ name
    their games from too. */
-
-// constitution D: the pot, by finish; the other 5% is the regular season's most points
-const PAYOUT = { 1: 0.65, 2: 0.20, 3: 0.10 };
 
 /* Weeks nobody has set a lineup for yet are drawn from each team's
    regular-season scoring: a normal around its weekly average, with the
@@ -513,15 +510,14 @@ function paintBracket({ status, live, scores, standings, players, model }) {
   });
   paintFinish(cells, [...seeds].sort((x, y) => expPlace.get(x) - expPlace.get(y)), n);
 
-  /* ── the pot ── */
-  const pf = [...banked.values()].sort((x, y) => y.pf - x.pf)[0]?.abbrev;
+  /* ── titles ──
+     There was a Pot column here, each team's expected share of the money by
+     the written constitution's split (65/20/10, 5% for most points). The
+     league has been winner-take-all almost every year, which makes that the
+     Title column again; it went, with the constitution, 2026-12-08. */
   const rows = seeds.map((a, t) => {
     const p = (k) => B.place[t][k - 1] / sims;
-    return {
-      abbrev: a, seed: t + 1, title: p(1), final: p(1) + p(2), third: p(3), griz: p(10),
-      pot: PAYOUT[1] * p(1) + PAYOUT[2] * p(2) + PAYOUT[3] * p(3) + (a === pf ? 0.05 : 0),
-      pf: a === pf,
-    };
+    return { abbrev: a, seed: t + 1, title: p(1), final: p(1) + p(2), third: p(3), griz: p(10) };
   });
   const cols = [
     { key: "seed", label: "Seed", num: true, asc: true, cell: (r) => r.seed },
@@ -531,15 +527,11 @@ function paintBracket({ status, live, scores, standings, players, model }) {
       cell: (r) => pctCell(r.final) },
     { key: "third", label: "3rd", num: true, help: "Chance of winning the third-place game",
       cell: (r) => pctCell(r.third) },
-    { key: "pot", label: "Pot", num: true,
-      help: "Expected share of the pot (constitution D): 65% to 1st, 20% to 2nd, 10% to 3rd, " +
-            "and 5% already settled for the regular season's most points",
-      cell: (r) => `${pctCell(r.pot)}${r.pf ? ' <span class="badge" title="Most regular-season points: 5% of the pot">PF</span>' : ""}` },
     { key: "griz", label: "Griz", num: true, help: "Chance of finishing 10th: The Griz",
       cell: (r) => pctCell(r.griz) },
   ];
-  if (potTable) potTable.update(rows);
-  else potTable = sortableTable("#pot", { sort: "seed", desc: false, rows, columns: cols });
+  if (titleTable) titleTable.update(rows);
+  else titleTable = sortableTable("#titles", { sort: "seed", desc: false, rows, columns: cols });
 }
 
 async function fetchAll() {
@@ -583,7 +575,7 @@ function paint({ status, live, scores, standings, sim, players, model }) {
     : "");
 
   const RACE = ["race-seeds", "race-needs", "race-root", "race-pairs"];
-  const BRACKET = ["po-bracket", "po-finish", "po-pot"];
+  const BRACKET = ["po-bracket", "po-finish", "po-titles"];
   if (complete >= REG && standings?.length) {
     RACE.forEach((id) => show(id, false));
     BRACKET.forEach((id) => show(id, true));

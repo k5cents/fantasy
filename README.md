@@ -70,7 +70,6 @@ R/bake-history.R    k5 package → static/archive/*.json
 R/snapshot-espn.R   raw ESPN responses → raw/espn/  (needs ESPN_S2; one-off)
 raw/espn/           verbatim ESPN payloads, the player-level backup
 raw/legacy/         2017-18 box scores with benches, scraped by the old R repo
-docs/               the league constitution
 R/build-site.R      pages + shell → _site/   (base R, no toolchain)
 updater/            the R container that writes /data/ — see updater/README.md
 deploy/             compose.yml, Caddyfile, DNS notes

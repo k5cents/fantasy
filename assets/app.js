@@ -451,8 +451,9 @@ export function periodOf(status, week) {
   return null;
 }
 
-/* The bracket is ESPN's as it has actually been played, which is NOT the
-   constitution's (J.6 has 7 v 10 and 8 v 9). history.json, 2023-2025, the same
+/* The bracket is ESPN's as it has actually been played. The league's written
+   constitution (docs/constitution.md, deleted 2026-12-08 as long out of date)
+   had 7 v 10 and 8 v 9 instead; nobody plays that. history.json, 2023-2025, the same
    every year: round one is 1v4, 2v3, 5v6, 7v8, 9v10; round two puts the two
    semifinal winners in the final and the losers in the third-place game, the
    5v6 and 7v8 winners play for 5th, the 5v6 loser meets the 9v10 winner for
