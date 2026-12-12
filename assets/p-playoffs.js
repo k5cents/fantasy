@@ -546,15 +546,17 @@ function paintBracket({ status, live, scores, standings, players, model }) {
     boxes.push(box(`r2-${gi}`, row, 2, g.name, side(0) + side(1), gi === 0 ? " bk-final" : ""));
   }
   /* The end column: who the title game's winner and the Griz Bowl's loser
-     become. Until that's settled, the likeliest few with their odds -- the
-     same numbers as the Title and Griz columns below. */
+     become. Until that's settled, everyone who still can, with their odds --
+     the same numbers as the Title and Griz columns below. Two round-one games
+     feed each end, so that is four teams at most; no cap and no floor, or the
+     odds shown stop short of 100% (a cap of three hid a 5% title chance). */
   let champ = null;
   for (const e of LAYOUT.ends) {
     const t = d3.range(n).sort((x, y) => B.place[y][e.place - 1] - B.place[x][e.place - 1]);
     const p = (x) => B.place[x][e.place - 1] / sims;
     const body = r2Over
       ? `<div class="bk-who">${ownerTag(seeds[t[0]])}</div>`
-      : t.filter((x) => p(x) >= 0.01).slice(0, 3)
+      : t.filter((x) => p(x) > 0)
           .map((x) => `<div class="bk-cand">${ownerTag(seeds[x])}<span class="num">${pctCell(p(x))}</span></div>`).join("");
     if (r2Over && e.place === 1) champ = t[0];
     boxes.push(`<div class="bk-end${e.place === 1 ? " bk-champ" : ""}" data-box="${e.key}" ` +
