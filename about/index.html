@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About — GAA</title>
+<meta name="description" content="Where the data comes from, how it updates, and what the asterisks mean.">
+<meta name="color-scheme" content="dark light">
+<!-- the reader's theme choice (app.js, the masthead toggle), applied before
+     the stylesheet so a light-mode reader on a dark OS never sees a dark
+     flash. Inline and render-blocking on purpose; localStorage throws in
+     some private modes, hence the try. -->
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/gaa.css?v=202612120116">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="About — GAA">
+<meta property="og:description" content="Where the data comes from, how it updates, and what the asterisks mean.">
+<meta property="og:type" content="website">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="wordmark" href="/">GAA<span class="dot">.</span><span class="sub">est. 2015</span></a>
+    <!-- filled by app.js from /data/status.json; stays hidden if the feed is
+         unreachable, since a blank clock is better than a wrong one -->
+    <div class="stamp" id="stamp" hidden></div>
+    <!-- sections from `nav` in R/build-site.R, current one marked at build;
+         About lives in the footer ("how this works") -->
+    <nav class="nav" aria-label="Sections">
+      <a href="/live/">Live</a>
+      <a href="/standings/">Season</a>
+      <a href="/coaching/">Rosters</a>
+      <a href="/history/">History</a>
+    </nav>
+    <!-- wired by app.js, which every page loads; one icon for both states
+         (half light, half dark) so nothing here has to know the theme -->
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main>
+<div class="page-head">
+  <h1>About</h1>
+</div>
+
+<div class="prose">
+<section>
+  <h2>Data</h2>
+  <p>
+    Current-season data is pulled from ESPN&rsquo;s fantasy API with
+    <a href="https://github.com/k5cents/fflr">fflr</a>, an R package that wraps
+    the undocumented v3 endpoints. League 252353 is public, so nothing here
+    needs a login or a cookie.
+  </p>
+  <p>
+    The data refreshes on its own. During Sunday game windows the scoreboard
+    updates about once a minute; standings and season charts refresh hourly;
+    nothing is fetched overnight. If a fetch fails, the last good numbers stay
+    on the page rather than being replaced by an error.
+  </p>
+</section>
+
+<section>
+  <h2>Archive</h2>
+  <p>
+    ESPN no longer serves this league&rsquo;s early seasons. Requests for 2015
+    through 2017 return <code>404</code>, and 2018 returns <code>401</code> &mdash;
+    with or without credentials. Everything before 2019 on this site comes from a
+    local copy captured while it was still available.
+  </p>
+  <p>
+    That copy stores each game as it was <em>actually played</em>, which matters
+    for one season in particular.
+  </p>
+</section>
+
+<section>
+  <h2>2022</h2>
+  <p>
+    Before the 2023 season ESPN changed kicker scoring to per-yard and
+    recomputed 2022 under the new rules. That flipped exactly one game: week 1,
+    where KIER beat ANGS by <strong>0.02</strong> points as played, but loses by
+    0.08 under the revision.
+  </p>
+  <p>
+    One game, and it decided the season. ESPN seeded the playoff bracket from
+    its own revised standings, which put CART in the field at the 4 seed and
+    left KIER out. Under the scoring actually in force in 2022, that seed
+    belongs to KIER &mdash; same 15 wins as CART, 32 more points for.
+  </p>
+  <p>
+    Replaying the bracket with every team&rsquo;s real postseason totals: KIER
+    beats BILL 200.14&ndash;195.38 in the semifinal, CHAR beats ANGS as actually
+    played, and KIER beats CHAR 203.26&ndash;146.60 in the final. So this site
+    records <strong>KIER as the 2022 champion</strong>.
+  </p>
+  <p>
+    That is an inference, and worth being plain about. What supports it: the
+    seeding rule used here &mdash; head-to-head plus median wins, ties broken on
+    points for &mdash; reproduces the bracket ESPN actually ran when it is fed
+    ESPN&rsquo;s numbers. Fed the as-played numbers, the same rule seeds KIER.
+    Only one game in the reconstruction was never played, KIER against BILL;
+    every other score is real, and both are two-week postseason totals set
+    before anyone knew the matchup.
+  </p>
+</section>
+
+<section>
+  <h2>Playoff weeks</h2>
+  <p>
+    Playoff matchups span two NFL weeks and combine their points. Anything about
+    <em>scoring</em> on this site is grouped by NFL week; anything about
+    <em>wins, records or the bracket</em> is grouped by matchup. Mixing the two
+    would make a playoff game look like two ordinary ones.
+  </p>
+</section>
+
+<section>
+  <h2>Expected wins and the median</h2>
+  <p>
+    <strong>Expected wins</strong> (xW) rank your score against the whole league
+    that week rather than against one opponent, so a 0.9 means you would have
+    beaten nine of ten teams. Comparing xW to real wins is a decent measure of
+    schedule luck.
+  </p>
+  <p>
+    The <strong>median win</strong> is a second win each week for scoring above
+    the league median. ESPN added it in 2022, so it is shown for those seasons
+    only &mdash; and it is computed per week. During live games the median is
+    based on <em>projected</em> scores and can move until the last game ends.
+  </p>
+</section>
+
+<section>
+  <h2>Terms</h2>
+  <p>
+    Regular season only unless a page says otherwise, including the current
+    season through its last completed week. Lineup numbers start in 2018;
+    ESPN kept no benches before that.
+  </p>
+  <ul>
+    <li><strong>PF+</strong> &mdash; points per game as a percentage of that
+      season&rsquo;s league average; 100 is average. <strong>σ</strong> is
+      standard deviations from the same average. Both compare to the season,
+      because league size (8 or 10) and scoring rules drift.</li>
+    <li><strong>Optimal</strong> &mdash; the best legal lineup from the roster
+      that week, in hindsight. <strong>Efficiency</strong> is points scored as
+      a share of it; <strong>Coach+</strong> is efficiency against that
+      season&rsquo;s league average.</li>
+    <li><strong>vs Auto</strong> &mdash; your lineup against the one
+      ESPN&rsquo;s projections would have started, both scored on what
+      happened. <strong>Overrode</strong> is how often you went your own way,
+      <strong>Right</strong> how often that paid off.</li>
+    <li><strong>Lineup loss</strong> &mdash; a game lost that the optimal
+      lineup would have won.</li>
+    <li><strong>FLEX</strong> (Positions) &mdash; the RB, WR or TE
+      ESPN&rsquo;s projections would have put there, bench included. Other
+      positions count started players by position, not slot.</li>
+    <li><strong>Schedule luck</strong> &mdash; actual wins minus the average
+      over every team&rsquo;s schedule that season. Different from Luck on
+      Standings, which is wins minus xW. Points against splits into
+      <em>who</em> you drew and <em>when</em>: the draw has been worth at most
+      about three points a game in any season, the timing several times that.</li>
+    <li>2022 lineup numbers use ESPN&rsquo;s re-scored kicker points, the only
+      version it still has.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Trades</h2>
+  <p>
+    The <a href="/trade/">trade page</a> is the one thing here worked out when
+    you ask rather than ahead of time. It runs fflr&rsquo;s
+    <code>evaluate_trade()</code> against the league as it stands: for each
+    week, it builds both teams&rsquo; best legal lineup from ESPN&rsquo;s own
+    projections under this league&rsquo;s roster rules, with and without the
+    trade, and reports the difference. That makes it a measure of projected
+    starting points, not of player value in the abstract &mdash; a great
+    backup who would never start for you is worth nothing to you here, which
+    is the point.
+  </p>
+  <p>
+    By default a trade also has to beat the <strong>waiver wire</strong>:
+    every lineup, before and after, may start the best available player at
+    each position that week. Without that, a team whose only quarterback is on
+    bye scores zero at the position, and any trade for a quarterback looks
+    like a steal &mdash; when the team would really just pick one up. The
+    baseline can be made stricter (the second- or third-best free agent) or
+    switched off. <strong>Hindsight</strong> replays a trade over the weeks
+    already played with actual points; it scores rosters alone, since in
+    hindsight the &ldquo;best available&rdquo; player is simply whoever got
+    lucky.
+  </p>
+</section>
+
+<section>
+  <h2>Last place</h2>
+  <p>
+    Last place &mdash; &ldquo;The Griz&rdquo; &mdash; isn&rsquo;t listed.
+    It&rsquo;s decided through the consolation ladder, and recovering
+    final placement from the stored bracket is guesswork, so it has been left
+    out rather than guessed at.
+  </p>
+</section>
+
+<section>
+  <h2>Stack</h2>
+  <p>
+    R for the data, <a href="https://observablehq.com/plot/">Observable Plot</a>
+    for the charts, and a static page served from a Raspberry Pi &mdash; plus
+    one small R server for trades. No trackers,
+    no cookies, no CDN &mdash; fonts and libraries are served from this domain.
+  </p>
+</section>
+</div>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>Gambling Addicts Anonymous &middot; ESPN league 252353</span>
+    <span style="margin-left:auto">
+      <a href="https://github.com/k5cents/fflr">fflr</a> &middot;
+      <a href="/about/">how this works</a>
+    </span>
+  </div>
+</footer>
+
+<script src="/lib/d3.min.js"></script>
+<script src="/lib/plot.min.js"></script>
+<script type="module" src="/assets/app.js?v=202612120116"></script>
+</body>
+</html>

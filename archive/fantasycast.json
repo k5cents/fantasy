@@ -1,0 +1,557 @@
+{
+  "built": "2026-10-23",
+  "seasons": [2018, 2025],
+  "matchups": 410,
+  "dropped": {
+    "two_week": 132,
+    "unprojected": 1,
+    "broken": 18,
+    "no_kickoff": 0
+  },
+  "sims": 20000,
+  "espn_fit": {
+    "snapshots": 8382,
+    "weeks": ["w05", "w06", "w07"],
+    "k_single": 0.6354,
+    "k": {
+      "QB": 0.5394,
+      "RB": 0.6638,
+      "WR": 0.6895,
+      "TE": 0.8192,
+      "K": 0.3496,
+      "DST": 0.7112
+    },
+    "mae_single": 0.0079,
+    "mae": 0.0056,
+    "mae_late_single": 0.016,
+    "mae_late": 0.0063,
+    "within_1pt": 0.853
+  },
+  "pregame": {
+    "sd_miss": 29.2441,
+    "sd_espn": 61.2268,
+    "sd_sim": 28.3426,
+    "fav_espn": 0.5563,
+    "fav_sim": 0.614,
+    "fav_won": 0.6098,
+    "calibration_espn": [
+      {
+        "bin": "[0.5,0.55]",
+        "n": 229,
+        "said": 0.5241,
+        "won": 0.5721,
+        "expected": 120.0203,
+        "observed": 131,
+        "lo": 0.5052,
+        "hi": 0.637,
+        "_row": "[0.5,0.55]"
+      },
+      {
+        "bin": "(0.55,0.6]",
+        "n": 122,
+        "said": 0.5694,
+        "won": 0.623,
+        "expected": 69.4698,
+        "observed": 76,
+        "lo": 0.5307,
+        "hi": 0.7091,
+        "_row": "(0.55,0.6]"
+      },
+      {
+        "bin": "(0.6,0.65]",
+        "n": 38,
+        "said": 0.6218,
+        "won": 0.6579,
+        "expected": 23.628,
+        "observed": 25,
+        "lo": 0.4865,
+        "hi": 0.8037,
+        "_row": "(0.6,0.65]"
+      },
+      {
+        "bin": "(0.65,0.7]",
+        "n": 13,
+        "said": 0.6693,
+        "won": 0.8462,
+        "expected": 8.7007,
+        "observed": 11,
+        "lo": 0.5455,
+        "hi": 0.9808,
+        "_row": "(0.65,0.7]"
+      },
+      {
+        "bin": "(0.7,0.8]",
+        "n": 5,
+        "said": 0.7381,
+        "won": 0.8,
+        "expected": 3.6906,
+        "observed": 4,
+        "lo": 0.2836,
+        "hi": 0.9949,
+        "_row": "(0.7,0.8]"
+      },
+      {
+        "bin": "(0.8,1]",
+        "n": 3,
+        "said": 0.8595,
+        "won": 1,
+        "expected": 2.5786,
+        "observed": 3,
+        "lo": 0.2924,
+        "hi": 1,
+        "_row": "(0.8,1]"
+      }
+    ],
+    "calibration_sim": [
+      {
+        "bin": "[0.5,0.55]",
+        "n": 110,
+        "said": 0.5255,
+        "won": 0.5727,
+        "expected": 57.8089,
+        "observed": 63,
+        "lo": 0.4748,
+        "hi": 0.6666,
+        "_row": "[0.5,0.55]"
+      },
+      {
+        "bin": "(0.55,0.6]",
+        "n": 107,
+        "said": 0.5731,
+        "won": 0.5421,
+        "expected": 61.322,
+        "observed": 58,
+        "lo": 0.443,
+        "hi": 0.6388,
+        "_row": "(0.55,0.6]"
+      },
+      {
+        "bin": "(0.6,0.65]",
+        "n": 82,
+        "said": 0.624,
+        "won": 0.6098,
+        "expected": 51.1674,
+        "observed": 50,
+        "lo": 0.4957,
+        "hi": 0.7156,
+        "_row": "(0.6,0.65]"
+      },
+      {
+        "bin": "(0.65,0.7]",
+        "n": 49,
+        "said": 0.6689,
+        "won": 0.6327,
+        "expected": 32.7769,
+        "observed": 31,
+        "lo": 0.4829,
+        "hi": 0.7658,
+        "_row": "(0.65,0.7]"
+      },
+      {
+        "bin": "(0.7,0.8]",
+        "n": 39,
+        "said": 0.7403,
+        "won": 0.6667,
+        "expected": 28.873,
+        "observed": 26,
+        "lo": 0.4978,
+        "hi": 0.8091,
+        "_row": "(0.7,0.8]"
+      },
+      {
+        "bin": "(0.8,1]",
+        "n": 23,
+        "said": 0.8602,
+        "won": 0.8261,
+        "expected": 19.7848,
+        "observed": 19,
+        "lo": 0.6122,
+        "hi": 0.9505,
+        "_row": "(0.8,1]"
+      }
+    ],
+    "by_margin": [
+      {
+        "margin": "(0,5]",
+        "n": 158,
+        "espn": 0.5168,
+        "sim": 0.536,
+        "won": 0.5886,
+        "_row": "(0,5]"
+      },
+      {
+        "margin": "(5,10]",
+        "n": 123,
+        "espn": 0.5479,
+        "sim": 0.6018,
+        "won": 0.5691,
+        "_row": "(5,10]"
+      },
+      {
+        "margin": "(10,15]",
+        "n": 70,
+        "espn": 0.578,
+        "sim": 0.6638,
+        "won": 0.6286,
+        "_row": "(10,15]"
+      },
+      {
+        "margin": "(15,20]",
+        "n": 24,
+        "espn": 0.6109,
+        "sim": 0.7274,
+        "won": 0.5833,
+        "_row": "(15,20]"
+      },
+      {
+        "margin": "(20,30]",
+        "n": 28,
+        "espn": 0.6557,
+        "sim": 0.8032,
+        "won": 0.8214,
+        "_row": "(20,30]"
+      },
+      {
+        "margin": "(30,Inf]",
+        "n": 7,
+        "espn": 0.7952,
+        "sim": 0.9427,
+        "won": 0.8571,
+        "_row": "(30,Inf]"
+      }
+    ]
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "Before kickoff",
+      "predictions": 410,
+      "decided": 0,
+      "starters_left": 18,
+      "points_left": 96.959,
+      "sd_espn": 61.2268,
+      "sd_sim": 28.3426,
+      "ratio_espn": 0.4792,
+      "ratio_sim": 1.0328,
+      "ratio_mad_espn": 0.4629,
+      "ratio_mad_sim": 1.0054,
+      "beyond3_espn": 0,
+      "beyond3_sim": 0.0024,
+      "brier_espn": 0.2375,
+      "brier_sim": 0.2362,
+      "logloss_espn": 0.6672,
+      "logloss_sim": 0.6646,
+      "slope_espn": 1.6753,
+      "slope_sim": 0.7865,
+      "logloss_gain": 0.0026,
+      "logloss_gain_lo": -0.0132,
+      "logloss_gain_hi": 0.016
+    },
+    {
+      "checkpoint": "After the early games",
+      "predictions": 410,
+      "decided": 0,
+      "starters_left": 7,
+      "points_left": 39.8917,
+      "sd_espn": 26.2886,
+      "sd_sim": 18.0858,
+      "ratio_espn": 0.7836,
+      "ratio_sim": 1.076,
+      "ratio_mad_espn": 0.7111,
+      "ratio_mad_sim": 1.0233,
+      "beyond3_espn": 0,
+      "beyond3_sim": 0.0049,
+      "brier_espn": 0.1427,
+      "brier_sim": 0.1415,
+      "logloss_espn": 0.4365,
+      "logloss_sim": 0.4313,
+      "slope_espn": 1.3354,
+      "slope_sim": 0.9133,
+      "logloss_gain": 0.0052,
+      "logloss_gain_lo": -0.0154,
+      "logloss_gain_hi": 0.0237
+    },
+    {
+      "checkpoint": "After the late games",
+      "predictions": 395,
+      "decided": 15,
+      "starters_left": 3,
+      "points_left": 16.075,
+      "sd_espn": 11.7571,
+      "sd_sim": 11.4216,
+      "ratio_espn": 1.1508,
+      "ratio_sim": 1.0086,
+      "ratio_mad_espn": 1.0915,
+      "ratio_mad_sim": 1.0609,
+      "beyond3_espn": 0.0228,
+      "beyond3_sim": 0.0025,
+      "brier_espn": 0.0884,
+      "brier_sim": 0.0879,
+      "logloss_espn": 0.2851,
+      "logloss_sim": 0.2729,
+      "slope_espn": 0.9388,
+      "slope_sim": 0.9754,
+      "logloss_gain": 0.0123,
+      "logloss_gain_lo": -0.0107,
+      "logloss_gain_hi": 0.0358
+    },
+    {
+      "checkpoint": "Monday night only",
+      "predictions": 324,
+      "decided": 86,
+      "starters_left": 2,
+      "points_left": 9.0104,
+      "sd_espn": 7.0076,
+      "sd_sim": 8.4701,
+      "ratio_espn": 1.4695,
+      "ratio_sim": 1.0133,
+      "ratio_mad_espn": 1.0899,
+      "ratio_mad_sim": 0.9479,
+      "beyond3_espn": 0.037,
+      "beyond3_sim": 0.0062,
+      "brier_espn": 0.0712,
+      "brier_sim": 0.0692,
+      "logloss_espn": 0.2532,
+      "logloss_sim": 0.2202,
+      "slope_espn": 0.7799,
+      "slope_sim": 0.979,
+      "logloss_gain": 0.033,
+      "logloss_gain_lo": 0.0027,
+      "logloss_gain_hi": 0.0683
+    }
+  ],
+  "late": {
+    "predictions": 719,
+    "matchups": 395,
+    "calibration_espn": [
+      {
+        "bin": "[0,0.01]",
+        "n": 327,
+        "said": 0.0013,
+        "won": 0.0122,
+        "expected": 0.4171,
+        "observed": 4,
+        "lo": 0.0033,
+        "hi": 0.031,
+        "_row": "[0,0.01]"
+      },
+      {
+        "bin": "(0.01,0.05]",
+        "n": 67,
+        "said": 0.027,
+        "won": 0.0597,
+        "expected": 1.8075,
+        "observed": 4,
+        "lo": 0.0165,
+        "hi": 0.1459,
+        "_row": "(0.01,0.05]"
+      },
+      {
+        "bin": "(0.05,0.15]",
+        "n": 107,
+        "said": 0.1008,
+        "won": 0.0654,
+        "expected": 10.7903,
+        "observed": 7,
+        "lo": 0.0267,
+        "hi": 0.1302,
+        "_row": "(0.05,0.15]"
+      },
+      {
+        "bin": "(0.15,0.25]",
+        "n": 76,
+        "said": 0.2016,
+        "won": 0.1711,
+        "expected": 15.32,
+        "observed": 13,
+        "lo": 0.0943,
+        "hi": 0.2747,
+        "_row": "(0.15,0.25]"
+      },
+      {
+        "bin": "(0.25,0.35]",
+        "n": 62,
+        "said": 0.2976,
+        "won": 0.2903,
+        "expected": 18.4496,
+        "observed": 18,
+        "lo": 0.182,
+        "hi": 0.4195,
+        "_row": "(0.25,0.35]"
+      },
+      {
+        "bin": "(0.35,0.5]",
+        "n": 80,
+        "said": 0.4216,
+        "won": 0.425,
+        "expected": 33.7291,
+        "observed": 34,
+        "lo": 0.3151,
+        "hi": 0.5406,
+        "_row": "(0.35,0.5]"
+      }
+    ],
+    "calibration_sim": [
+      {
+        "bin": "[0,0.01]",
+        "n": 307,
+        "said": 0.0009,
+        "won": 0,
+        "expected": 0.2785,
+        "observed": 0,
+        "lo": 0,
+        "hi": 0.0119,
+        "_row": "[0,0.01]"
+      },
+      {
+        "bin": "(0.01,0.05]",
+        "n": 86,
+        "said": 0.0282,
+        "won": 0.0465,
+        "expected": 2.4293,
+        "observed": 4,
+        "lo": 0.0128,
+        "hi": 0.1148,
+        "_row": "(0.01,0.05]"
+      },
+      {
+        "bin": "(0.05,0.15]",
+        "n": 112,
+        "said": 0.0944,
+        "won": 0.0714,
+        "expected": 10.5749,
+        "observed": 8,
+        "lo": 0.0313,
+        "hi": 0.1359,
+        "_row": "(0.05,0.15]"
+      },
+      {
+        "bin": "(0.15,0.25]",
+        "n": 61,
+        "said": 0.1945,
+        "won": 0.2131,
+        "expected": 11.8653,
+        "observed": 13,
+        "lo": 0.1186,
+        "hi": 0.3368,
+        "_row": "(0.15,0.25]"
+      },
+      {
+        "bin": "(0.25,0.35]",
+        "n": 63,
+        "said": 0.2973,
+        "won": 0.3651,
+        "expected": 18.7305,
+        "observed": 23,
+        "lo": 0.2473,
+        "hi": 0.496,
+        "_row": "(0.25,0.35]"
+      },
+      {
+        "bin": "(0.35,0.5]",
+        "n": 90,
+        "said": 0.4142,
+        "won": 0.3222,
+        "expected": 37.2774,
+        "observed": 29,
+        "lo": 0.2275,
+        "hi": 0.429,
+        "_row": "(0.35,0.5]"
+      }
+    ],
+    "under_1pct_espn": {
+      "called": 327,
+      "came_back": 4
+    },
+    "under_1pct_sim": {
+      "called": 307,
+      "came_back": 0
+    },
+    "logloss_gain": {
+      "est": 0.0216,
+      "lo": 0.004,
+      "hi": 0.0428
+    },
+    "comebacks": [
+      {
+        "season": 2021,
+        "week": 5,
+        "checkpoint": "Monday night only",
+        "behind_by": 16.7785,
+        "espn": 0.0009,
+        "sim": 0.0226,
+        "underdog_left": "RB proj 11.5, scored 28.9",
+        "leader_left": []
+      },
+      {
+        "season": 2021,
+        "week": 2,
+        "checkpoint": "Monday night only",
+        "behind_by": 20.1281,
+        "espn": 0.0011,
+        "sim": 0.0176,
+        "underdog_left": "RB proj 14.0, scored 35.5",
+        "leader_left": []
+      },
+      {
+        "season": 2020,
+        "week": 10,
+        "checkpoint": "After the late games",
+        "behind_by": 7.4897,
+        "espn": 0.0068,
+        "sim": 0.1562,
+        "underdog_left": [],
+        "leader_left": "DST proj 6.0, scored -3.5"
+      },
+      {
+        "season": 2023,
+        "week": 4,
+        "checkpoint": "Monday night only",
+        "behind_by": 6.5552,
+        "espn": 0.0092,
+        "sim": 0.1846,
+        "underdog_left": "DST proj 5.5, scored 33.0",
+        "leader_left": []
+      },
+      {
+        "season": 2020,
+        "week": 7,
+        "checkpoint": "After the late games",
+        "behind_by": 11.9882,
+        "espn": 0.0112,
+        "sim": 0.0723,
+        "underdog_left": "WR proj 10.8, scored 38.0",
+        "leader_left": []
+      },
+      {
+        "season": 2025,
+        "week": 6,
+        "checkpoint": "After the late games",
+        "behind_by": 3.2169,
+        "espn": 0.0314,
+        "sim": 0.3516,
+        "underdog_left": [],
+        "leader_left": "DST proj 3.4, scored -1.0"
+      },
+      {
+        "season": 2019,
+        "week": 6,
+        "checkpoint": "After the late games",
+        "behind_by": 12.269,
+        "espn": 0.0412,
+        "sim": 0.1006,
+        "underdog_left": "RB proj 11.4, scored 23.9",
+        "leader_left": "RB proj 9.8, scored 2.8"
+      },
+      {
+        "season": 2019,
+        "week": 8,
+        "checkpoint": "After the late games",
+        "behind_by": 26.507,
+        "espn": 0.0459,
+        "sim": 0.0182,
+        "underdog_left": ["QB proj 19.1, scored 27.1", "RB proj 13.8, scored 34.6", "K proj 8.0, scored 10.0"],
+        "leader_left": []
+      }
+    ]
+  }
+}

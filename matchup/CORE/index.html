@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CORE's matchup — GAA</title>
+<meta name="description" content="CORE's GAA matchup this week, live — both rosters player by player, how the projections add up and move, and the NFL games they ride on.">
+<meta name="color-scheme" content="dark light">
+<!-- the reader's theme choice (app.js, the masthead toggle), applied before
+     the stylesheet so a light-mode reader on a dark OS never sees a dark
+     flash. Inline and render-blocking on purpose; localStorage throws in
+     some private modes, hence the try. -->
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/gaa.css?v=202612120116">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="CORE's matchup — GAA">
+<meta property="og:description" content="CORE's GAA matchup this week, live — both rosters player by player, how the projections add up and move, and the NFL games they ride on.">
+<meta property="og:type" content="website">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="wordmark" href="/">GAA<span class="dot">.</span><span class="sub">est. 2015</span></a>
+    <!-- filled by app.js from /data/status.json; stays hidden if the feed is
+         unreachable, since a blank clock is better than a wrong one -->
+    <div class="stamp" id="stamp" hidden></div>
+    <!-- sections from `nav` in R/build-site.R, current one marked at build;
+         About lives in the footer ("how this works") -->
+    <nav class="nav" aria-label="Sections">
+      <a href="/live/" aria-current="page">Live</a>
+      <a href="/standings/">Season</a>
+      <a href="/coaching/">Rosters</a>
+      <a href="/history/">History</a>
+    </nav>
+    <!-- wired by app.js, which every page loads; one icon for both states
+         (half light, half dark) so nothing here has to know the theme -->
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main>
+<div class="page-head" id="mu" data-owner="CORE">
+  <nav class="mu-switch" id="switch" aria-label="This week's matchups"></nav>
+  <h1><span id="title">CORE</span> <span class="meta" id="meta"></span></h1>
+</div>
+
+<div id="banner"></div>
+
+<section id="s-duel">
+  <div class="card">
+    <div class="mu-score" id="score"></div>
+    <div class="chart" id="duel"></div>
+  </div>
+</section>
+
+<section id="s-rosters">
+  <h2>Rosters</h2>
+  <div class="card"><div class="mu-grid" id="rosters"></div></div>
+</section>
+
+<section id="s-totals">
+  <h2>Totals</h2>
+  <div class="card"><div class="chart" id="build"></div></div>
+  <div class="card">
+    <div class="mu-two">
+      <div class="chart" id="drift-a"></div>
+      <div class="chart" id="drift-b"></div>
+    </div>
+  </div>
+</section>
+
+<section id="s-time">
+  <h2>Through the week</h2>
+  <p class="loading" id="time-note" hidden></p>
+  <div class="card" id="c-stream"><div class="chart" id="stream"></div></div>
+  <div class="card" id="c-win"><div class="chart" id="winline"></div></div>
+</section>
+
+<section id="s-left" hidden>
+  <h2>Still to play</h2>
+  <div class="card"><div class="chart" id="slate"></div></div>
+  <div class="card"><div class="pos-bars" id="root"></div></div>
+</section>
+
+<section id="s-nfl" hidden>
+  <h2>NFL</h2>
+  <div class="mu-games" id="games"></div>
+</section>
+
+<section id="s-feed" hidden>
+  <h2>Scoring</h2>
+  <div class="card"><div class="mu-feed" id="feed"></div></div>
+</section>
+
+<section id="s-season" hidden>
+  <h2>Season</h2>
+  <div class="card"><div class="mu-grid" id="season"></div></div>
+</section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>Gambling Addicts Anonymous &middot; ESPN league 252353</span>
+    <span style="margin-left:auto">
+      <a href="https://github.com/k5cents/fflr">fflr</a> &middot;
+      <a href="/about/">how this works</a>
+    </span>
+  </div>
+</footer>
+
+<script src="/lib/d3.min.js"></script>
+<script src="/lib/plot.min.js"></script>
+<script type="module" src="/assets/p-matchup.js?v=202612120116"></script>
+</body>
+</html>

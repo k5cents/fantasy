@@ -1,0 +1,894 @@
+/* ============================================================================
+   GAA design system
+   Dark-first, broadcast-inspired. Light mode is a real mode, not an
+   afterthought -- both are authored, and `color-scheme` follows so native
+   controls and scrollbars come along.
+   ========================================================================= */
+
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/archivo.woff2") format("woff2-variations");
+  font-weight: 400 800; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.woff2") format("woff2-variations");
+  font-weight: 400 700; font-style: normal; font-display: swap;
+}
+
+:root {
+  /* surfaces, darkest to lightest */
+  --bg:        #0b0c0e;
+  --surface:   #131519;
+  --raised:    #1a1d23;
+  --border:    #24272e;
+  --border-lo: #1b1e24;
+
+  /* text */
+  --fg:        #e9ebef;
+  --muted:     #8b919c;
+  --dim:       #5f656e;
+
+  /* accents -- gold reads as stakes/trophy, which suits the league name */
+  --accent:    #e8b339;
+  --accent-lo: #3a2f16;
+  --pos:       #34d399;
+  --neg:       #f4795b;
+
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px -12px rgb(0 0 0 / .5);
+
+  --display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --body: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* system stack -- no extra download, and it is what a scoreboard wants */
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", "Roboto Mono", monospace;
+
+  --page: 1180px;
+  --prose: 720px;
+
+  color-scheme: dark;
+}
+
+/* The OS picks the theme unless the reader has (the masthead toggle sets
+   data-theme on <html>). The light values are written twice -- once for the
+   OS, once for the override -- since a media query can't share a rule. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg:        #faf9f7;
+    --surface:   #ffffff;
+    --raised:    #f4f2ee;
+    --border:    #e4e1db;
+    --border-lo: #eeece7;
+    --fg:        #14161a;
+    --muted:     #61666f;
+    --dim:       #8b909a;
+    --accent:    #a97a06;
+    --accent-lo: #fbf0d6;
+    --pos:       #0f9d6b;
+    --neg:       #d4502d;
+    --shadow: 0 1px 2px rgb(20 22 26 / .06), 0 8px 24px -14px rgb(20 22 26 / .18);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg:#faf9f7; --surface:#fff; --raised:#f4f2ee; --border:#e4e1db; --border-lo:#eeece7;
+  --fg:#14161a; --muted:#61666f; --dim:#8b909a;
+  --accent:#a97a06; --accent-lo:#fbf0d6; --pos:#0f9d6b; --neg:#d4502d;
+  --shadow: 0 1px 2px rgb(20 22 26 / .06), 0 8px 24px -14px rgb(20 22 26 / .18);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.6;
+  font-feature-settings: "tnum" 1, "cv05" 1, "ss03" 1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── header ─────────────────────────────────────────────────────────────── */
+
+.masthead {
+  position: sticky; top: 0; z-index: 50;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(160%) blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.masthead-inner {
+  max-width: var(--page); margin: 0 auto;
+  padding: 0 1.25rem;
+  height: 58px;
+  display: flex; align-items: center; gap: 1.5rem;
+}
+.wordmark {
+  font-family: var(--display);
+  font-weight: 800; font-size: 1.15rem;
+  letter-spacing: -.02em;
+  color: var(--fg); text-decoration: none;
+  display: flex; align-items: baseline; gap: .5rem;
+  flex-shrink: 0;
+}
+.wordmark .dot { color: var(--accent); }
+.wordmark .sub {
+  font-family: var(--body); font-weight: 500; font-size: .7rem;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--dim);
+}
+.nav { display: flex; gap: .25rem; margin-left: auto; flex-wrap: wrap; }
+.nav a {
+  font-size: .82rem; font-weight: 500; letter-spacing: .02em;
+  color: var(--muted); text-decoration: none;
+  padding: .35rem .6rem; border-radius: 6px;
+  white-space: nowrap;
+  transition: color .12s, background .12s;
+}
+.nav a:hover { color: var(--fg); background: var(--raised); }
+/* "page" on Live, which is a section of one; "true" on the others' */
+.nav a[aria-current] { color: var(--accent); background: var(--accent-lo); }
+
+/* Light/dark, after the sections. Closer to the nav than the masthead's
+   1.5rem gap: it belongs to the row's controls, not apart from them. */
+.theme-toggle {
+  display: grid; place-items: center; flex: none;
+  width: 28px; height: 28px; margin-left: -1rem;
+  color: var(--muted); background: none;
+  border: 0; border-radius: 6px; cursor: pointer;
+  transition: color .12s, background .12s;
+}
+.theme-toggle:hover { color: var(--fg); background: var(--raised); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The current section's pages, as tabs under the masthead. Not sticky: the
+   masthead stays one row, and --masthead-h (which the sticky toolbars pin
+   under) stays the masthead alone. One line at every width, scrolling
+   sideways rather than wrapping if a section ever outgrows a phone. */
+.subnav { border-bottom: 1px solid var(--border); }
+.subnav-inner {
+  max-width: var(--page); margin: 0 auto; padding: 0 1.25rem;
+  display: flex; gap: .25rem;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.subnav-inner::-webkit-scrollbar { display: none; }
+.subnav a {
+  font-size: .82rem; font-weight: 500; letter-spacing: .02em;
+  color: var(--muted); text-decoration: none; white-space: nowrap;
+  padding: .65rem .6rem .55rem;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color .12s, border-color .12s;
+}
+.subnav a:hover { color: var(--fg); }
+.subnav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+
+/* The feed's clock. Sits between the wordmark and the nav, which puts it on
+   the first row at every width: below 990px the nav drops to its own row and
+   leaves this the whole of the space the tagline used to have. */
+.stamp {
+  display: flex; align-items: baseline; gap: .4rem;
+  font-size: .72rem; color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; flex-shrink: 0;
+}
+/* An author `display` beats the UA stylesheet's `[hidden] { display: none }`,
+   so without this the empty stamp still holds a flex box -- and its share of
+   the masthead gap -- on every page where /data/ is unreachable. */
+.stamp[hidden] { display: none; }
+.stamp-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; flex: none;
+  align-self: center;
+}
+/* Only a live window gets a pulse -- an idle Tuesday blinking at the reader
+   all day is noise. prefers-reduced-motion is handled globally below. */
+.stamp[data-mode="live"] { color: var(--pos); }
+.stamp[data-mode="live"] .stamp-dot { animation: stamp-pulse 2.4s ease-in-out infinite; }
+.stamp[data-state="stale"] { color: var(--neg); }
+.stamp-next::before { content: "·"; margin-right: .4rem; color: var(--dim); }
+.stamp-reload {
+  font: inherit; color: var(--accent); background: none;
+  border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.stamp-reload::before { content: "·"; margin-right: .4rem; color: var(--dim); text-decoration: none; }
+.stamp-reload:hover { color: var(--fg); }
+@keyframes stamp-pulse { 50% { opacity: .3; } }
+
+/* ── layout ─────────────────────────────────────────────────────────────── */
+
+main { flex: 1; max-width: var(--page); width: 100%; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.prose { max-width: var(--prose); }
+.prose ul { padding-left: 1.2rem; margin-top: .85rem; }
+.prose li + li { margin-top: .5rem; }
+
+.page-head { margin-bottom: 2.5rem; }
+/* Season and settled week, set beside the title by the pages that show live
+   state. Replaced an uppercase accent "eyebrow" above every h1, 2026-10-26:
+   on most pages it repeated the nav, and where it did carry state, a plain
+   muted line says it without the decoration. */
+h1 .meta {
+  font-family: var(--body); font-size: .9rem; font-weight: 500;
+  letter-spacing: 0; color: var(--muted); margin-left: .4rem; white-space: nowrap;
+}
+h1 {
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 5vw, 2.7rem);
+  font-weight: 800; letter-spacing: -.03em; line-height: 1.08;
+}
+
+section { margin-bottom: 3rem; }
+h2 {
+  font-family: var(--display);
+  font-size: 1.25rem; font-weight: 700; letter-spacing: -.015em;
+  margin-bottom: .9rem;
+}
+
+/* ── cards & charts ─────────────────────────────────────────────────────── */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+}
+.card + .card { margin-top: 1rem; }
+.chart { width: 100%; overflow: visible; min-height: 60px; }
+/* charts with an irreducible minimum width scroll instead of squashing */
+.chart.scroll-x { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+.chart.scroll-x svg { max-width: none; }
+.chart svg { max-width: 100%; height: auto; display: block; }
+figure svg[class^="plot-"], .chart svg { color: var(--fg); --plot-background: transparent; }
+.chart svg g[aria-label$="tick label"],
+.chart svg g[aria-label="text"] { font-family: var(--mono); }
+
+/* Plot's tip uses --plot-background for its fill. The chart itself wants that
+   transparent, to blend into the card -- but the tip is drawn over live chart
+   content and needs an opaque backing to stay legible, so re-declare it just
+   for the tip's own group. */
+.card { --plot-background: var(--surface); }
+.chart svg g[aria-label="tip"] { --plot-background: var(--surface); }
+
+/* ── position bars: chip + magnitude track ─────────────────────────────────
+   Plain HTML, not a chart library -- the owner chip carries identity (colour,
+   link), so the track's fill is free to spend colour on the value instead. */
+.pos-bars { display: flex; flex-direction: column; gap: .4rem; }
+.pos-row { display: flex; align-items: center; gap: .75rem; }
+.pos-row .owner { width: 4.75rem; flex-shrink: 0; }
+.pos-track { position: relative; flex: 1; height: 18px; background: var(--raised); border-radius: 4px; }
+.pos-fill { position: absolute; top: 0; height: 100%; }
+.pos-fill.up { border-radius: 0 4px 4px 0; }
+.pos-fill.down { border-radius: 4px 0 0 4px; }
+.pos-zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--border); }
+.pos-val {
+  width: 3rem; flex-shrink: 0; text-align: right;
+  font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted);
+}
+
+/* ── stat tiles ─────────────────────────────────────────────────────────── */
+
+.tiles { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.tile {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: .9rem 1rem;
+}
+.tile .k { font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.tile .v {
+  font-family: var(--display); font-weight: 800;
+  font-size: 1.75rem; letter-spacing: -.02em; line-height: 1.15; margin-top: .15rem;
+}
+.tile .n { font-size: .78rem; color: var(--muted); }
+
+/* ── tables ─────────────────────────────────────────────────────────────── */
+
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th {
+  text-align: right; font-weight: 600; font-size: .68rem;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--dim);
+  padding: .5rem .55rem; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+th:first-child, td:first-child { text-align: left; }
+td { padding: .5rem .55rem; text-align: right; border-bottom: 1px solid var(--border-lo); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: var(--raised); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* /live/'s PW spread: +0 / +1 / +2 wins this week as one bar. Loss and win
+   take --neg and --pos like the H2H/Med marks beside it; +1 stays neutral. */
+.pwbar {
+  display: inline-flex; width: 150px; height: 18px; vertical-align: middle;
+  border-radius: 4px; overflow: hidden; border: 1px solid var(--border);
+  font-size: .68rem; font-weight: 600;
+}
+.pwbar span { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pw-0 { background: color-mix(in srgb, var(--neg) 24%, transparent); color: var(--neg); }
+.pw-1 { background: color-mix(in srgb, var(--dim) 22%, transparent); color: var(--muted); }
+.pw-2 { background: color-mix(in srgb, var(--pos) 24%, transparent); color: var(--pos); }
+/* too narrow on a phone for three numbers; the bar and its hover carry it */
+@media (max-width: 600px) { .pwbar { width: 96px; } .pwbar span { font-size: 0; } }
+
+/* owner chip: the colour identity carries across every page */
+/* Baseline-aligned, with the bar exempt: an inline-flex box takes its baseline
+   from its first baseline-aligned item, and with `align-items: center` that was
+   the empty bar, whose baseline is its bottom edge -- so a tag inside running
+   text (/playoffs/' rooting guide, 2026-12-06) sat ~4px above the words beside
+   it. Alone in a table cell it never showed. */
+.owner {
+  display: inline-flex; align-items: baseline; gap: .45rem;
+  font-family: var(--mono); font-weight: 600;
+  font-size: .92em; letter-spacing: .02em;
+}
+.owner::before {
+  content: ""; width: 3px; height: 15px; border-radius: 2px;
+  background: var(--owner, var(--dim)); flex-shrink: 0; align-self: center;
+}
+a.owner { color: inherit; text-decoration: none; }
+
+/* rivalry heading: the chips at heading size */
+h1 .owner { font-family: var(--display); font-weight: 800; font-size: 1em; letter-spacing: -.01em; gap: .4rem; }
+h1 .owner::before { width: 5px; height: .8em; }
+h1 .vs { color: var(--dim); font-weight: 600; font-size: .6em; margin: 0 .35rem; vertical-align: .15em; }
+
+/* owners index */
+.owner-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.owner-card {
+  display: block; color: inherit; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--owner);
+  border-radius: var(--radius); padding: .85rem 1rem;
+  transition: border-color .15s, background .15s;
+}
+.owner-card:hover { background: var(--raised); border-color: var(--owner); }
+.owner-card .oc-head { display: flex; align-items: baseline; gap: .6rem; }
+.owner-card .oc-name { font-family: var(--display); font-weight: 800; font-size: 1.35rem; letter-spacing: -.01em; }
+.owner-card .oc-span { color: var(--muted); font-size: .78rem; margin-left: auto; }
+.owner-card .oc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-top: .6rem; }
+.owner-card .oc-stats .k { font-size: .62rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+.owner-card .oc-stats .v { font-variant-numeric: tabular-nums; font-weight: 600; font-size: .92rem; }
+.owner-card .oc-foot { margin-top: .5rem; font-size: .78rem; color: var(--muted); min-height: 1.1em; }
+a.owner:hover { text-decoration: underline; text-decoration-color: var(--owner); text-underline-offset: 3px; }
+.trophy { color: var(--accent); }
+
+/* ── misc ───────────────────────────────────────────────────────────────── */
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+p + p { margin-top: .85rem; }
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85em;
+  background: var(--raised); padding: .12em .38em; border-radius: 4px;
+}
+.badge {
+  display: inline-block; font-size: .68rem; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+  padding: .15rem .45rem; border-radius: 5px;
+  background: var(--raised); color: var(--muted); border: 1px solid var(--border);
+}
+.badge.warn { background: var(--accent-lo); color: var(--accent); border-color: transparent; }
+
+footer {
+  border-top: 1px solid var(--border);
+  padding: 1.5rem 1.25rem 2.5rem;
+  color: var(--dim); font-size: .8rem;
+}
+.footer-inner { max-width: var(--page); margin: 0 auto; display: flex; gap: 1rem; flex-wrap: wrap; }
+.footer-inner a { color: var(--muted); }
+
+.loading { color: var(--dim); font-size: .85rem; padding: 1.5rem 0; }
+.error {
+  color: var(--neg); font-size: .85rem; padding: .75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--neg) 35%, transparent);
+  border-radius: 8px; background: color-mix(in srgb, var(--neg) 8%, transparent);
+}
+
+.rec-row { display: flex; gap: 1rem; align-items: baseline; padding: .6rem 0; border-bottom: 1px solid var(--border-lo); }
+.rec-row .rec-k { flex: 0 0 8.5rem; font-size: .68rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+.rec-row .rec-v { font-family: var(--display); font-weight: 700; font-size: 1.05rem; }
+.rec-row .rec-d { color: var(--muted); font-size: .83rem; margin-left: auto; text-align: right; }
+
+/* paired records: as scored | against its season */
+.rec-pair { display: grid; grid-template-columns: 9.5rem 1fr 1fr; gap: 1.25rem; align-items: baseline; padding: .65rem 0; border-bottom: 1px solid var(--border-lo); }
+.rec-pair:last-child { border-bottom: 0; }
+.rec-pair.single .rec-cell { grid-column: span 2; }
+.rec-pair .rec-k { font-size: .68rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+.rec-pair .rec-v { display: flex; align-items: center; gap: .7rem; font-family: var(--display); font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.rec-pair .rec-v .owner { font-size: .78rem; font-weight: 600; }
+.rec-pair .rec-d { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
+.rec-pair .rec-d span { white-space: nowrap; }  /* wrap only at the · separators */
+.rec-head { padding-top: 0; font-size: .68rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.rec-cell[data-tag]::before { display: none; }
+
+/* The masthead's one row, measured 2026-09-29 with the stamp at its longest
+   ("updated 59m ago · next ~59m", 185px): wordmark and tagline 132, stamp
+   185, four sections 261, two 24px gaps, 20px padding each side -- 666px.
+   The theme toggle (2026-12-04) adds 36 more, its 28 and an 8px gap -- 702,
+   and a classic scrollbar takes 15 more, so the first step is at 720. Past
+   that it gives things up in order of what they're worth: the tagline
+   (it has said the same thing since 2015), then the countdown (the age is
+   the half worth keeping, and the title attribute has the exact time). The
+   reload link stays: it is how a page says its numbers are behind, and at
+   160px it fits wherever the stamp does -- 592px for the row with the
+   toggle, so the last step is at 620 (before the toggle, at 561 with a
+   scrollbar, the sections wrapped). The toggle itself never goes: on a
+   phone it takes the end of the first row. */
+@media (max-width: 720px) {
+  .wordmark .sub { display: none; }
+}
+@media (max-width: 640px) {
+  .stamp-next { display: none; }
+}
+/* Under 620px nothing that's left fits beside four sections, so a phone
+   gets two fixed rows: wordmark and stamp, then the sections as an even tab
+   bar across the width. Two rows by design, rather than the ten flat links
+   this replaced, which wrapped into three and kept 145px of an 812px screen
+   under a sticky header. */
+@media (max-width: 620px) {
+  .masthead-inner { height: auto; flex-wrap: wrap; padding: .55rem 1rem .4rem; gap: .35rem 1rem; }
+  .nav { margin-left: 0; width: 100%; gap: .25rem; order: 1; }
+  .nav a { flex: 1; text-align: center; padding: .35rem .3rem; }
+  /* the toggle stays on the first row, at its right end */
+  .theme-toggle { margin-left: auto; }
+}
+
+@media (max-width: 640px) {
+  main { padding: 1.75rem 1rem 3rem; }
+  .rec-row { flex-wrap: wrap; gap: .1rem .75rem; }
+  .rec-row .rec-k { flex: 1 0 100%; }
+  .rec-row .rec-d { margin-left: 0; text-align: left; flex: 1 0 100%; }
+  .rec-pair { grid-template-columns: 1fr; gap: .45rem; }
+  .rec-pair.single .rec-cell { grid-column: auto; }
+  .rec-head { display: none; }
+  .rec-cell[data-tag]::before { content: attr(data-tag); display: block; font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-bottom: .1rem; }
+  .subnav-inner { padding: 0 1rem; }
+  .card { padding: .9rem; border-radius: 8px; }
+  body { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* sortable table headers */
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--muted); }
+th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 3px; }
+th.sorted { color: var(--accent); }
+/* The arrow holds a fixed width so a header doesn't jump when its column is
+   sorted -- but that width is inside the cell, and every one of these headers
+   is right-aligned, so reserving it pushed each label .75em left of the values
+   it labels. The negative margin cancels the advance without giving up the
+   fixed box: the label lands on the same right edge as the cells below it, and
+   the glyph hangs into the .55rem padding gutter it has to itself. */
+.sort-arrow { display: inline-block; width: .75em; text-align: left; margin-right: -.75em; }
+
+/* segmented control — switches which series a chart draws */
+/* A toolbar that stays put once its section scrolls under the masthead --
+   e.g. a picker whose choice should stay visible against everything below it.
+   --masthead-h is kept current by app.js (the masthead isn't a fixed height:
+   its nav wraps to its own row under 820px). */
+.sticky-bar {
+  position: sticky; top: var(--masthead-h, 58px); z-index: 40;
+  background: var(--bg);
+  padding: .6rem 0;
+}
+
+.seg {
+  display: inline-flex; gap: 2px; padding: 3px;
+  background: var(--raised); border: 1px solid var(--border);
+  border-radius: 8px; margin-bottom: 1rem;
+}
+.seg button {
+  font: inherit; font-size: .78rem; font-weight: 600; letter-spacing: .01em;
+  color: var(--muted); background: none; border: 0; cursor: pointer;
+  padding: .3rem .7rem; border-radius: 6px; white-space: nowrap;
+  transition: color .12s, background .12s;
+}
+.seg button:hover { color: var(--fg); }
+.seg button[aria-pressed="true"] {
+  background: var(--surface); color: var(--fg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .25);
+}
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Plot's continuous colour legend sits above the chart in its own figure */
+.chart figure { margin: 0; }
+.chart figure > div { color: var(--muted); font-size: .75rem; }
+
+/* prose columns (player names), not figures */
+th.txt, td.txt { text-align: left; }
+
+/* ── trade ──────────────────────────────────────────────────────────────── */
+
+.btn {
+  font: inherit; font-size: .85rem; font-weight: 700; letter-spacing: .01em;
+  color: var(--bg); background: var(--accent);
+  border: 0; border-radius: 8px; padding: .45rem 1.1rem;
+  cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:disabled { background: var(--raised); color: var(--dim); cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.trade-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.25rem;
+  margin: -.6rem 0 1rem; border-bottom: 1px solid var(--border);
+}
+.trade-bar .seg { margin-bottom: 0; }
+.trade-summary { flex: 1 1 22rem; font-size: .88rem; color: var(--muted); line-height: 1.5; }
+.trade-summary b { color: var(--fg); font-weight: 600; }
+.trade-summary .dim { color: var(--dim); }
+/* A chip in running text. .owner is inline-flex and its first item is the
+   empty colour bar, which has no baseline -- so the chip sat on the line by
+   its bottom edge and its label rode ~3px above the words around it. Take the
+   bar out of baseline alignment and the chip's baseline becomes its label's. */
+.trade-bar .owner, #result .owner { align-items: baseline; }
+.trade-bar .owner::before, #result .owner::before { align-self: center; }
+.trade-summary .swap { color: var(--accent); margin: 0 .6rem; font-weight: 700; }
+.trade-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
+
+/* the two settings, under the sticky bar: they scroll away with the rosters
+   because you set them once, and the bar only has room for what changes */
+.trade-settings {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 2rem;
+  margin-bottom: 1.25rem;
+}
+.trade-settings .setting { display: flex; flex-direction: column; gap: .35rem; }
+.trade-settings .k { font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.trade-settings .seg { margin-bottom: 0; flex-wrap: wrap; }
+.trade-settings .seg button:disabled { cursor: default; opacity: .45; }
+.trade-settings .seg button:disabled:hover { color: var(--muted); }
+
+/* a waiver stand-in in the lineup column: its real name, quietly tagged */
+.standin em, em.standin-key {
+  font-style: normal; font-family: var(--mono); font-size: .66rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
+  margin-left: .35rem;
+}
+em.standin-key { margin-left: 0; }
+.trade-tile .n.waiver { color: var(--dim); }
+
+.trade-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.trade-pick .card + .card { margin-top: 0; }
+.trade-head { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1rem; }
+.trade-head .k { font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+
+/* owner chips as a radio group: the chip's colour bar is the identity, the
+   fill only says which one is picked */
+.owner-pick { display: flex; flex-wrap: wrap; gap: .35rem; }
+.owner-pick button {
+  font-size: .78rem; line-height: 1.4; color: var(--muted); cursor: pointer;
+  background: var(--raised); border: 1px solid var(--border);
+  border-radius: 6px; padding: .25rem .55rem .25rem .45rem;
+  transition: color .12s, background .12s, border-color .12s;
+}
+.owner-pick button:hover:not(:disabled) { color: var(--fg); border-color: var(--owner); }
+.owner-pick button[aria-checked="true"] {
+  color: var(--fg); border-color: var(--owner);
+  background: color-mix(in srgb, var(--owner) 18%, var(--surface));
+}
+.owner-pick button:disabled { opacity: .3; cursor: default; }
+.owner-pick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.roster-head, .pl {
+  display: grid; grid-template-columns: 1rem 2.4rem minmax(0, 1fr) 3rem;
+  gap: .6rem; align-items: center; padding: .38rem .4rem;
+}
+.roster-head {
+  font-size: .62rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--dim); border-bottom: 1px solid var(--border); padding-top: 0;
+}
+.roster-head .num { text-align: right; }
+.pl { border-bottom: 1px solid var(--border-lo); cursor: pointer; font-size: .88rem; }
+.pl:last-child { border-bottom: 0; }
+.pl:hover { background: var(--raised); }
+.pl:has(input:checked) { background: color-mix(in srgb, var(--owner) 15%, transparent); }
+.pl input { accent-color: var(--owner); width: 1rem; height: 1rem; margin: 0; cursor: pointer; }
+.pl-pos { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.pl-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-meta { font-family: var(--mono); font-size: .72rem; color: var(--dim); margin-left: .5rem; }
+.pl-inj { font-family: var(--mono); font-size: .68rem; font-weight: 700; color: var(--neg); margin-left: .4rem; }
+.pl-proj { text-align: right; color: var(--muted); font-size: .85rem; }
+.pl.ir { opacity: .55; }
+
+#result { margin-top: 2.5rem; }
+#result h2 .owner { font-family: var(--display); font-size: 1em; font-weight: 700; }
+#result > .tiles { margin-bottom: 1rem; }
+#result.busy > :not(h2) { opacity: .45; transition: opacity .2s; }
+#result.stale > :not(h2) { opacity: .45; }
+#result.stale h2::after {
+  content: "out of date — evaluate again"; margin-left: .75rem;
+  font-family: var(--body); font-size: .75rem; font-weight: 500; letter-spacing: 0; color: var(--dim);
+}
+.trade-tile { border-left: 4px solid var(--owner); }
+.trade-tile .k { text-transform: none; letter-spacing: .02em; }
+#result .pos { color: var(--pos); }
+#result .neg { color: var(--neg); }
+.trade-notes { font-size: .85rem; color: var(--muted); margin-bottom: 1rem; }
+.trade-notes:empty { display: none; }
+.trade-notes p + p { margin-top: .4rem; }
+.trade-notes b { color: var(--fg); font-weight: 600; }
+/* the week-by-week table: one row a week, a column group per team */
+#detail th, #detail td { vertical-align: top; }
+#detail .grp { border-left: 1px solid var(--border); padding-left: .9rem; }
+#detail .grp-head th { border-bottom: 0; padding-bottom: 0; text-transform: none; letter-spacing: .02em; }
+#detail .grp-head .owner { font-size: .85rem; color: var(--fg); }
+#detail .lineup { white-space: normal; min-width: 13rem; font-size: .82rem; line-height: 1.4; }
+#detail .lineup .in, #detail .lineup .out, #detail .lineup > .dim { display: block; }
+#detail .lineup .in { color: var(--fg); }
+#detail .lineup .out, #detail .dim { color: var(--dim); }
+#detail .lineup .out { margin-top: .15rem; }
+
+@media (max-width: 760px) {
+  .trade-pick { grid-template-columns: 1fr; }
+  .trade-actions { margin-left: 0; width: 100%; justify-content: space-between; }
+}
+
+/* ── schedule ───────────────────────────────────────────────────────────── */
+
+.sched-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.sched-bar .seg { margin-bottom: 0; }
+.pick-label { font-size: .8rem; color: var(--muted); }
+/* the same control as the season picker on History, which styles it inline */
+.pick {
+  background: var(--raised); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 6px; padding: .35rem .6rem; font-family: inherit; font-size: .85rem;
+}
+.card-note { color: var(--muted); font-size: .8rem; max-width: var(--prose); margin: 0 0 .75rem; }
+#median-note { margin: .25rem 0 1.5rem; }
+#swap-table .dim, #alltime .dim { color: var(--dim); }
+#swap-table .owner, #alltime .owner { margin-left: .2rem; }
+
+/* ── matchup ────────────────────────────────────────────────────────────── */
+
+/* this week's games, as a row of links above the title; scrolls on a phone */
+.mu-switch {
+  display: flex; gap: .4rem; margin-bottom: 1rem;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.mu-switch::-webkit-scrollbar { display: none; }
+.mu-switch a {
+  display: inline-flex; align-items: center; gap: .45rem; flex: none;
+  font-size: .78rem; color: var(--muted); text-decoration: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: .3rem .6rem;
+}
+.mu-switch a:hover { border-color: var(--dim); color: var(--fg); }
+.mu-switch a[aria-current] { border-color: var(--accent); color: var(--fg); background: var(--accent-lo); }
+.mu-switch .owner { font-size: .76rem; }
+.mu-switch .num { margin-right: .25rem; }
+.mu-switch .num:last-child { margin-right: 0; }
+h1 .meta a { color: var(--muted); }
+
+/* the scoreboard line over the humps */
+.mu-score {
+  display: grid; align-items: center; gap: .25rem 1.25rem;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "na pa mid pb nb";
+  margin-bottom: .75rem;
+}
+.mu-side.a { grid-area: na; } .mu-side.b { grid-area: nb; text-align: right; }
+.mu-pts.a { grid-area: pa; } .mu-pts.b { grid-area: pb; text-align: right; }
+.mu-mid { grid-area: mid; min-width: 0; }
+.mu-name {
+  font-family: var(--display); font-weight: 800; font-size: 1.6rem; letter-spacing: -.02em;
+  color: var(--fg); text-decoration: none; line-height: 1.1;
+  border-bottom: 3px solid var(--owner);
+}
+.mu-sub { font-size: .75rem; color: var(--muted); margin-top: .3rem; white-space: nowrap; }
+.mu-pts b {
+  display: block; font-family: var(--display); font-weight: 800;
+  font-size: clamp(1.7rem, 6vw, 2.5rem); letter-spacing: -.03em; line-height: 1;
+}
+.mu-pts small { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.mu-winbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin: .25rem 0; }
+.mu-winbar span { flex: none; min-width: 0; }
+.mu-winbar span:last-child { flex: 1; }
+.mu-pct { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; }
+.mu-pct b { font-family: var(--display); font-weight: 800; font-size: 1.15rem; }
+.mu-pct span { font-size: .72rem; color: var(--muted); }
+.mu-pct span:nth-child(2) { font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.mu-pct.sub + .mu-pct.sub span { color: var(--dim); }
+
+/* Rosters: one grid per row, all on the same template so the columns line
+   up without a table -- a table can't mirror itself around a middle column. */
+.mu-row {
+  display: grid; align-items: center; gap: .5rem;
+  grid-template-columns: minmax(0, 1.25fr) minmax(40px, 1fr) 3.3rem 2.7rem 3.3rem minmax(40px, 1fr) minmax(0, 1.25fr);
+  padding: .4rem 0; border-bottom: 1px solid var(--border-lo);
+}
+.mu-row:last-child { border-bottom: 0; }
+.mu-row.head { border-bottom-color: var(--border); padding-top: 0; }
+.mu-row.head.bench { padding-top: 1.1rem; }
+.mu-row.bench:not(.head) { opacity: .72; }
+.mu-row.head.bench { cursor: pointer; user-select: none; }
+.mu-row.head.bench .mu-slot { white-space: nowrap; }
+.mu-row.head.bench:hover .mu-slot, .mu-row.head.bench:focus-visible .mu-slot { color: var(--fg); }
+.mu-row.head.bench .caret { display: inline-block; margin: 0 .25em 0 -1em; width: .75em; transition: transform .15s; }
+.mu-row.head.bench .caret::before { content: "\25BE"; }
+.bench-shut .mu-row.head.bench { border-bottom-color: transparent; }
+.bench-shut .mu-row.head.bench .caret { transform: rotate(-90deg); }
+.bench-shut .mu-row.bench:not(.head) { display: none; }
+.mu-who { min-width: 0; }
+.mu-who.a { text-align: right; }
+.mu-who .nm { display: flex; align-items: baseline; gap: .4rem; min-width: 0; }
+.mu-who.a .nm { flex-direction: row-reverse; }
+.mu-who .n { font-weight: 500; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-who .short { display: none; }
+.mu-who .tm, .mu-feed .tm { font-family: var(--mono); font-size: .68rem; color: var(--dim); white-space: nowrap; flex: none; }
+.mu-who .pl-inj { margin-left: 0; flex: none; }
+.mu-who .st { font-size: .74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.on { color: var(--pos); font-weight: 600; }
+.mu-slot {
+  text-align: center; font-family: var(--mono); font-size: .66rem; font-weight: 600;
+  letter-spacing: .04em; color: var(--dim);
+}
+.mu-num { font-variant-numeric: tabular-nums; line-height: 1.25; }
+.mu-num.a { text-align: right; }
+.mu-num b { display: block; font-size: .95rem; font-weight: 700; }
+.mu-num b.dim { color: var(--dim); font-weight: 500; }
+.mu-num small { display: block; font-size: .7rem; color: var(--muted); min-height: 1em; }
+.mu-num .up, .mu-feed .up { color: var(--pos); }
+.mu-num .dn, .mu-feed .dn { color: var(--neg); }
+.mu-row.head .mu-num b { font-family: var(--display); font-size: 1.05rem; }
+
+/* A player's week on one scale. `dir` on the track mirrors the left-hand
+   side: every span is placed with inset-inline-start, so the same numbers
+   grow from the middle of the card on both. */
+.mu-bar { position: relative; height: 16px; background: var(--raised); border-radius: 3px; }
+.mu-bar span { position: absolute; top: 0; bottom: 0; inset-inline-start: 0; }
+.mu-bar .got { background: var(--owner); border-radius: 3px; }
+.mu-bar .more { background: color-mix(in srgb, var(--owner) 30%, transparent); }
+.mu-bar .rng { top: 7px; bottom: 7px; background: var(--fg); opacity: .55; }
+.mu-bar .pre { width: 2px; top: -2px; bottom: -2px; background: var(--fg); }
+
+/* the same mirror for plain numbers: Season */
+.mu-stat {
+  display: grid; grid-template-columns: minmax(0, 1fr) 10rem minmax(0, 1fr); gap: .75rem;
+  align-items: baseline; padding: .45rem 0; border-bottom: 1px solid var(--border-lo);
+  font-variant-numeric: tabular-nums; font-size: .9rem;
+}
+.mu-stat:last-child { border-bottom: 0; }
+.mu-stat .a { text-align: right; }
+.mu-stat .a, .mu-stat .b { color: var(--muted); }
+.mu-stat .best { color: var(--fg); font-weight: 700; }
+.mu-stat .k { text-align: center; font-size: .66rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+.mu-stat.head { border-bottom-color: var(--border); padding-top: 0; }
+.mu-stat.foot { display: block; text-align: center; font-size: .85rem; padding-top: .8rem; }
+
+.mu-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.mu-two .chart { min-width: 0; }
+
+/* still to play: who moves the matchup, and which way */
+.mu-root {
+  display: grid; align-items: center; gap: .75rem;
+  grid-template-columns: 3.4rem minmax(0, 1.3fr) minmax(70px, 2fr) 2.4rem;
+}
+.mu-root .owner { font-size: .78rem; }
+
+/* the NFL week */
+.mu-games { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.mu-game {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: .55rem .7rem; font-size: .82rem; min-width: 0;
+}
+.mu-game.none { opacity: .5; }
+.mu-game .top { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.mu-game .teams { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+.mu-game .teams b { font-weight: 800; }
+.mu-game .at { color: var(--dim); margin: 0 .35rem; font-weight: 400; }
+.mu-game .when { font-size: .74rem; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-game .down { font-size: .72rem; color: var(--muted); margin-top: .1rem; }
+.mu-game .who { display: flex; flex-direction: column; gap: .1rem; margin-top: .35rem; font-size: .76rem; color: var(--muted); }
+.mu-game .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-game .who .owner { font-size: .72rem; color: var(--fg); margin-right: .2rem; }
+.mu-game .who b { color: var(--fg); font-weight: 600; }
+.mu-game .who .zero { color: var(--dim); }
+.mu-game .who .zero .owner { color: var(--dim); }
+.ball { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: .3rem; vertical-align: .12em; }
+.ball.rz { background: var(--neg); }
+
+/* scoring, newest first */
+.mu-feed .ev {
+  display: grid; align-items: baseline; gap: .75rem;
+  grid-template-columns: 6.2rem 3.4rem 3.2rem minmax(0, 1fr) minmax(0, 1.4fr);
+  padding: .4rem 0; border-bottom: 1px solid var(--border-lo); font-size: .86rem;
+}
+.mu-feed .ev:last-child { border-bottom: 0; }
+.mu-feed .at { font-size: .74rem; color: var(--dim); white-space: nowrap; }
+.mu-feed .owner { font-size: .76rem; }
+.mu-feed .d { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mu-feed .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-feed .ln { font-size: .76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* /live/: the door into each matchup, under the chart that shows them all */
+.mu-links { flex-wrap: wrap; margin: .9rem 0 0; }
+.mu-links a { background: var(--raised); }
+
+@media (max-width: 760px) {
+  /* A phone drops the bars: two names, two numbers and a slot is all 375px
+     holds, and the bars' story is told again in Totals underneath. */
+  /* 2.6rem, not 2rem, so the bench toggle's caret fits beside its label */
+  .mu-row { grid-template-columns: minmax(0, 1fr) 2.7rem 2.6rem 2.7rem minmax(0, 1fr); gap: .3rem; }
+  .mu-row.head.bench .caret { margin-left: 0; }
+  .mu-row .mu-bar, .mu-row.head > div:empty:not(.mu-slot) { display: none; }
+  .mu-who .tm, .mu-who .full { display: none; }
+  .mu-who .short { display: inline; }
+  .mu-slot { font-size: .58rem; letter-spacing: 0; }
+  .mu-num b { font-size: .9rem; }
+  .mu-score {
+    grid-template-columns: 1fr 1fr; gap: .5rem 1rem;
+    grid-template-areas: "na nb" "pa pb" "mid mid";
+  }
+  .mu-name { font-size: 1.3rem; }
+  .mu-two { grid-template-columns: 1fr; gap: 1rem; }
+  .mu-stat { grid-template-columns: minmax(0, 1fr) 6.5rem minmax(0, 1fr); gap: .5rem; font-size: .84rem; }
+  .mu-feed .ev { grid-template-columns: 3.2rem 2.9rem minmax(0, 1fr); row-gap: 0; }
+  .mu-feed .at { grid-column: 1 / -1; font-size: .68rem; }
+  .mu-feed .ln { grid-column: 1 / -1; }
+  .mu-root { grid-template-columns: 3.2rem minmax(0, 1.4fr) minmax(50px, 1fr) 2.2rem; gap: .5rem; }
+}
+
+/* /playoffs/: who to root for, one bubble team per row */
+.root-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: .5rem 1rem;
+            padding: .6rem 0; border-top: 1px solid var(--border); }
+.root-row:first-child { border-top: 0; padding-top: 0; }
+.root-row > div:last-child { display: grid; gap: .3rem; }
+@media (max-width: 520px) { .root-row { grid-template-columns: 1fr; } }
+
+/* /playoffs/ bracket: rounds as columns, wires drawn between them in an SVG
+   underneath (p-playoffs.js measures them off the boxes). The grid keeps a
+   minimum width and scrolls sideways inside .bk-scroll rather than stacking:
+   stacked, the wires would have nowhere to run, and a squeezed box wraps its
+   owner tag into its score. The wires' strokes are CSS variables, which work
+   here because this SVG is hand-built, not a Plot mark -- so they follow a
+   theme change without a redraw. */
+.bk-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: .25rem; }
+.bk-grid {
+  --bk-gap: clamp(2rem, 6vw, 4.5rem);
+  position: relative; display: grid;
+  grid-template-columns: minmax(13rem, 18rem) minmax(13rem, 18rem) minmax(7rem, 10rem);
+  column-gap: var(--bk-gap); row-gap: .6rem; align-items: center;
+  width: max-content; min-width: 100%;
+}
+.bk-wires { position: absolute; inset: 0 auto auto 0; pointer-events: none; overflow: visible; }
+.bk-wire { fill: none; stroke: var(--border); stroke-width: 1.5; }
+.bk-wire.L { stroke-dasharray: 4 3; }
+.bk-wire.done { stroke: var(--muted); }
+.bk-wire.path { stroke: var(--accent); stroke-width: 2.5; }
+.bk-head { grid-row: 1; font-weight: 600; font-size: .95rem; align-self: end; }
+.bk-head .meta, .bk-divider { color: var(--muted); font-weight: 400; font-size: .85em; }
+.bk-head .meta { margin-left: .3rem; }
+.bk-divider { grid-column: 1 / -1; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase;
+              border-top: 1px solid var(--border); padding-top: .6rem; margin-top: .4rem; }
+.bk-game, .bk-end { position: relative; background: var(--surface); border: 1px solid var(--border);
+                    border-radius: var(--radius); padding: .45rem .6rem; }
+.bk-final, .bk-champ { border-color: var(--accent); }
+.bk-name { font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+           margin-bottom: .2rem; white-space: nowrap; }
+.bk-team { display: grid; grid-template-columns: 1rem auto 1fr 2.4rem;
+           align-items: baseline; gap: .4rem; padding: .18rem 0; white-space: nowrap; }
+.bk-team.lost { opacity: .5; }
+.bk-team.won .bk-tot { font-weight: 700; }
+.bk-seed { color: var(--dim); font-size: .78rem; text-align: right; }
+.bk-tot { text-align: right; }
+.bk-tot.live { color: var(--fg); font-weight: 600; }
+.bk-none { color: var(--dim); }
+.bk-p { text-align: right; color: var(--muted); font-size: .85rem; }
+/* round two before round one is settled: the slot, then who might fill it */
+.bk-open { display: flex; flex-wrap: wrap; gap: .15rem .7rem; padding-left: 3.6rem; }
+/* hung into the padding, so a wrapped second candidate lines up under the first */
+.bk-slot { color: var(--dim); font-size: .75rem; width: 2.9rem; margin-left: -3.6rem; }
+.bk-cand { display: inline-flex; align-items: baseline; gap: .35rem; }
+.bk-cand .num { color: var(--muted); font-size: .85rem; }
+.bk-end .bk-cand { display: flex; justify-content: space-between; padding: .12rem 0; }
+.bk-who { font-size: 1.15rem; padding: .1rem 0; }
+@media (max-width: 520px) {
+  .bk-grid { --bk-gap: 2rem;
+             grid-template-columns: 12.5rem 12.5rem 7rem; }
+}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade — GAA</title>
+<meta name="description" content="Score a GAA trade against the league's real rosters and lineup rules — both sides' best lineups, before and after, week by week.">
+<meta name="color-scheme" content="dark light">
+<!-- the reader's theme choice (app.js, the masthead toggle), applied before
+     the stylesheet so a light-mode reader on a dark OS never sees a dark
+     flash. Inline and render-blocking on purpose; localStorage throws in
+     some private modes, hence the try. -->
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/gaa.css?v=202612120116">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Trade — GAA">
+<meta property="og:description" content="Score a GAA trade against the league's real rosters and lineup rules — both sides' best lineups, before and after, week by week.">
+<meta property="og:type" content="website">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="wordmark" href="/">GAA<span class="dot">.</span><span class="sub">est. 2015</span></a>
+    <!-- filled by app.js from /data/status.json; stays hidden if the feed is
+         unreachable, since a blank clock is better than a wrong one -->
+    <div class="stamp" id="stamp" hidden></div>
+    <!-- sections from `nav` in R/build-site.R, current one marked at build;
+         About lives in the footer ("how this works") -->
+    <nav class="nav" aria-label="Sections">
+      <a href="/live/">Live</a>
+      <a href="/standings/">Season</a>
+      <a href="/coaching/" aria-current="true">Rosters</a>
+      <a href="/history/">History</a>
+    </nav>
+    <!-- wired by app.js, which every page loads; one icon for both states
+         (half light, half dark) so nothing here has to know the theme -->
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+<nav class="subnav" aria-label="Rosters"><div class="subnav-inner"><a href="/coaching/">Coaching</a><a href="/positions/">Positions</a><a href="/trade/" aria-current="page">Trade</a></div></nav>
+
+<main>
+<div class="page-head">
+  <h1>Trade <span class="meta" id="meta"></span></h1>
+</div>
+
+<div class="sticky-bar trade-bar">
+  <div class="trade-summary" id="summary"></div>
+  <div class="trade-actions">
+    <button type="button" class="btn" id="go" disabled>Evaluate</button>
+  </div>
+</div>
+
+<div class="trade-settings">
+  <div class="setting"><span class="k">Weeks</span><div id="span"></div></div>
+  <div class="setting"><span class="k">Waiver baseline</span><div id="baseline"></div></div>
+</div>
+
+<section class="trade-pick">
+  <div class="card trade-side">
+    <div class="trade-head"><span class="k">You</span><div class="owner-pick" id="team-give" role="radiogroup" aria-label="Your team"></div></div>
+    <div class="roster" id="roster-give"><p class="loading">Loading rosters…</p></div>
+  </div>
+  <div class="card trade-side">
+    <div class="trade-head"><span class="k">Trading with</span><div class="owner-pick" id="team-receive" role="radiogroup" aria-label="Trade partner"></div></div>
+    <div class="roster" id="roster-receive"></div>
+  </div>
+</section>
+
+<section id="result" hidden>
+  <h2 id="verdict"></h2>
+  <div id="warn"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="card" id="weekly-card"><div class="chart" id="weekly"></div></div>
+  <div class="card"><div class="table-wrap"><table id="detail"></table></div></div>
+</section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>Gambling Addicts Anonymous &middot; ESPN league 252353</span>
+    <span style="margin-left:auto">
+      <a href="https://github.com/k5cents/fflr">fflr</a> &middot;
+      <a href="/about/">how this works</a>
+    </span>
+  </div>
+</footer>
+
+<script src="/lib/d3.min.js"></script>
+<script src="/lib/plot.min.js"></script>
+<script type="module" src="/assets/p-trade.js?v=202612120116"></script>
+</body>
+</html>

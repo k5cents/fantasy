@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COLN vs NICK — GAA</title>
+<meta name="description" content="Every game between COLN and NICK in the GAA fantasy football league.">
+<meta name="color-scheme" content="dark light">
+<!-- the reader's theme choice (app.js, the masthead toggle), applied before
+     the stylesheet so a light-mode reader on a dark OS never sees a dark
+     flash. Inline and render-blocking on purpose; localStorage throws in
+     some private modes, hence the try. -->
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/gaa.css?v=202612120116">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="COLN vs NICK — GAA">
+<meta property="og:description" content="Every game between COLN and NICK in the GAA fantasy football league.">
+<meta property="og:type" content="website">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="wordmark" href="/">GAA<span class="dot">.</span><span class="sub">est. 2015</span></a>
+    <!-- filled by app.js from /data/status.json; stays hidden if the feed is
+         unreachable, since a blank clock is better than a wrong one -->
+    <div class="stamp" id="stamp" hidden></div>
+    <!-- sections from `nav` in R/build-site.R, current one marked at build;
+         About lives in the footer ("how this works") -->
+    <nav class="nav" aria-label="Sections">
+      <a href="/live/">Live</a>
+      <a href="/standings/">Season</a>
+      <a href="/coaching/">Rosters</a>
+      <a href="/history/" aria-current="true">History</a>
+    </nav>
+    <!-- wired by app.js, which every page loads; one icon for both states
+         (half light, half dark) so nothing here has to know the theme -->
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+<nav class="subnav" aria-label="History"><div class="subnav-inner"><a href="/history/">Seasons</a><a href="/records/">Records</a><a href="/managers/">Managers</a></div></nav>
+
+<main>
+<div class="page-head">
+  <h1 id="pair" data-a="COLN" data-b="NICK">COLN vs NICK</h1>
+</div>
+<section>
+  <div class="tiles" id="tiles"></div>
+</section>
+<section id="margins-section">
+  <h2>Every meeting</h2>
+  <div class="card"><div class="chart" id="margins"></div></div>
+  <div class="card"><div class="table-wrap"><table id="games"></table></div></div>
+</section>
+<section id="records-section">
+  <h2>Records</h2>
+  <div class="card"><div id="records"></div></div>
+</section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>Gambling Addicts Anonymous &middot; ESPN league 252353</span>
+    <span style="margin-left:auto">
+      <a href="https://github.com/k5cents/fflr">fflr</a> &middot;
+      <a href="/about/">how this works</a>
+    </span>
+  </div>
+</footer>
+
+<script src="/lib/d3.min.js"></script>
+<script src="/lib/plot.min.js"></script>
+<script type="module" src="/assets/p-rivalry.js?v=202612120116"></script>
+</body>
+</html>
