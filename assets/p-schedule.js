@@ -56,6 +56,7 @@ function model(season) {
     live: !decided.has(season),
     played: d3.rollup(games, (v) => v.length, (d) => d.abbrev),
     med: d3.rollup(games, (v) => v.filter((d) => d.medianWin).length, (d) => d.abbrev),
+    xw: d3.rollup(games, (v) => d3.sum(v, (d) => d.expectedWins), (d) => d.abbrev),
     pf: d3.rollup(games, (v) => d3.sum(v, (d) => d.totalPoints), (d) => d.abbrev),
     ppg: d3.rollup(games, (v) => d3.mean(v, (d) => d.totalPoints), (d) => d.abbrev),
     lgPpg: d3.mean(games, (d) => d.totalPoints),
@@ -106,16 +107,22 @@ function swapGrid(m, on) {
 }
 
 /* One row per team: the record as played against every record it could have
-   had. `luck` is actual wins minus the mean over all n schedules (its own
-   included), so it is zero-sum-ish across the league but not exactly. */
-function swapSummary(m, cells) {
+   had. `mean` is the average over every OTHER team's schedule, which is xW:
+   across those n-1 schedules each opponent comes up exactly once a week. So it
+   is read from expectedWins, and `luck` here is the Luck on every other page.
+   Until 2026-12-14 the average took in the team's own schedule too. That
+   counts its real opponent twice a week (once as itself, once by the swap in
+   onSchedule), which made luck exactly (n-1)/n of wins minus xW: the same
+   measure, 10% smaller, looking like a second definition.
+   Median wins go on both sides when they are counted, so they cancel. */
+function swapSummary(m, cells, on) {
   const byTeam = d3.group(cells, (d) => d.a);
   return m.teams.map((a) => {
     const all = byTeam.get(a);
     const actual = all.find((c) => c.b === a);
     const top = d3.max(all, (c) => c.pct);
     const bottom = d3.min(all, (c) => c.pct);
-    const mean = d3.mean(all, wins);
+    const mean = m.xw.get(a) + (on ? m.med.get(a) ?? 0 : 0);
     return {
       season: m.season, abbrev: a, actual, mean,
       pct: actual.pct,
@@ -209,7 +216,7 @@ let M, cells, summary, grid, drew;
 function derive() {
   M = modelOf(S.season);
   cells = swapGrid(M, medianOn());
-  summary = swapSummary(M, cells);
+  summary = swapSummary(M, cells, medianOn());
   grid = weekGrid(M);
   drew = whoWhen(M);
 }
@@ -335,10 +342,10 @@ const swapTable = sortableTable("#swap-table", {
     { key: "pct", label: "Record", num: true, help: "As played. Sorted by win percentage",
       cell: (r) => rec(r.actual) },
     { key: "mean", label: "Avg", num: true,
-      help: "Average wins over every team's schedule, this team's own included",
+      help: "Average wins over every other team's schedule: expected wins, plus median wins when they count",
       cell: (r) => r.mean.toFixed(1) },
     { key: "luck", label: "Luck", num: true,
-      help: "Actual wins minus the average: what the draw was worth",
+      help: "Actual wins minus expected wins",
       cell: (r) => signed(r.luck) },
     { key: "rank", label: "Rank", num: true, asc: true,
       help: "Where the real schedule ranks for this team; 1st = no schedule would have done better",
@@ -478,7 +485,8 @@ let alltimeMode = "seasons";
 // league played one, so the table opens on records that match the standings.
 const allRows = () => seasons.filter((s) => decided.has(s)).flatMap((s) => {
   const m = modelOf(s);
-  return swapSummary(m, swapGrid(m, S.median ?? s >= MEDIAN_FROM));
+  const on = S.median ?? s >= MEDIAN_FROM;
+  return swapSummary(m, swapGrid(m, on), on);
 });
 
 const managerRows = (rows) => [...d3.group(rows, (d) => d.abbrev)].map(([abbrev, v]) => ({
@@ -494,9 +502,9 @@ const seasonCols = [
   { key: "season", label: "Season", num: true, cell: (r) => r.season },
   { key: "abbrev", label: "Manager", asc: true, cell: (r) => ownerTag(r.abbrev) },
   { key: "pct", label: "Record", num: true, cell: (r) => rec(r.actual) },
-  { key: "mean", label: "Avg", num: true, help: "Average wins over every schedule that season",
+  { key: "mean", label: "Avg", num: true, help: "Average wins over every other team's schedule that season",
     cell: (r) => r.mean.toFixed(1) },
-  { key: "luck", label: "Luck", num: true, help: "Actual wins minus the average",
+  { key: "luck", label: "Luck", num: true, help: "Actual wins minus expected wins",
     cell: (r) => signed(r.luck) },
   { key: "rank", label: "Rank", num: true, asc: true,
     help: "Where the real schedule ranked; 1st = no schedule would have done better",
@@ -510,7 +518,7 @@ const seasonCols = [
 const managerCols = [
   { key: "abbrev", label: "Manager", asc: true, cell: (r) => ownerTag(r.abbrev) },
   { key: "seasons", label: "Sea", num: true, cell: (r) => r.seasons },
-  { key: "luck", label: "Luck", num: true, help: "Schedule luck in wins, summed over every season",
+  { key: "luck", label: "Luck", num: true, help: "Actual wins minus expected wins, summed over every completed season",
     cell: (r) => signed(r.luck) },
   { key: "per", label: "Per season", num: true, cell: (r) => signed(r.per, 2) },
   { key: "best", label: "Best draw", num: true,

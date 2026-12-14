@@ -151,6 +151,11 @@ constitution was deleted in December 2026 as long out of date ($100,
 winner-take-all, a different consolation bracket) -- so take a rule from what
 was actually played, or ask.
 
+**Luck is head-to-head wins minus expected wins, everywhere.** xW is the share
+of the other teams outscored each week (a tie is half), which is also the
+average record over every other team's schedule -- so `/schedule/` uses the same
+number. Median wins sit on both sides and cancel. Don't add a second version.
+
 Normalised stats (`z`, PF+, Coach+) always compare a score to its own season,
 because league size and scoring rules drift.
 
