@@ -9,7 +9,7 @@ import { Plot, ownerColor, ownerVar, ownerTag, loadJSON, responsive, base, fmt,
          sortableTable, seasonRecords, playedScores,
          stampSynced, isPlayoffWeek, regularWeeks, periodOf, periodWeeks, bracketGames,
          roundBanked, thisWeek } from "./app.js";
-import { SIMS, cutOf, lineOf, simulate } from "./sim.js";
+import { SIMS, addAhead, cutOf, lineOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
 
@@ -27,14 +27,14 @@ const S = {
   started: false, // has anyone scored yet this week
   allFinal: false,
   week: null,
-  playoff: null,  // in a playoff week: { period, weeks, leg }, else null
+  playoff: null,  // in a playoff week: { period, weeks, leg, games, ahead }, else null
 };
 
 const el = (id) => document.getElementById(id);
 
 /* ── shaping ─────────────────────────────────────────────────────────────── */
 
-function absorb({ status, live, players, model, scores, standings }) {
+function absorb({ status, live, players, model, scores, standings, ahead }) {
   if (!Array.isArray(live) || !live.length) return false;
   S.players = players;
   S.model = model;
@@ -67,7 +67,9 @@ function absorb({ status, live, players, model, scores, standings }) {
      feed is cut to this week alone first (thisWeek(), which /playoffs/ uses
      too) because ESPN may serve either, and then the round is put back
      together, so every number on the page -- bars, humps, Win% -- is the
-     round's. `remaining` is this week's either way. */
+     round's. `remaining` is this week's either way; in the round's first week
+     the second is drawn too (sim.js, addAhead()), and a roster isn't done
+     until it has been played. */
   S.playoff = null;
   let simPlayers = players;
   if (isPlayoffWeek(status)) {
@@ -78,9 +80,14 @@ function absorb({ status, live, players, model, scores, standings }) {
     for (const d of rows) {
       d.prior = prior(d.abbrev);
       d.scored += d.prior; d.proj += d.prior;
-      d.final = d.remaining < 0.01;
     }
-    S.playoff = { period, weeks, leg: weeks.indexOf(week) + 1,
+    const rest = addAhead(rows, weeks.filter((w) => w > week),
+                          { ahead, reg: playedScores(scores, status), model });
+    for (const d of rows) {
+      d.proj += d.ahead ?? 0;
+      d.final = d.remaining < 0.01 && !rest;
+    }
+    S.playoff = { ahead: rest, period, weeks, leg: weeks.indexOf(week) + 1,
                   games: bracketGames(status, scores, standings, period) };
   }
 
@@ -487,6 +494,8 @@ function chrome(status) {
     el("mu-note").innerHTML =
       `Each matchup is a round: weeks ${po.weeks.join(" and ")} added together` +
       (po.leg > 1 ? `, week ${po.weeks[0]} already banked to the left of the break in each bar` : "") +
+      (po.ahead ? `. Week ${po.ahead.weeks.join(" and ")} is simulated from ` + (po.ahead.projected
+        ? "each roster's best lineup by ESPN's projections" : "each team's regular-season scoring") : "") +
       '. No median game in the playoffs; the bracket, and everyone\'s odds of every finish, ' +
       'is on <a href="/playoffs/">Playoffs</a>.';
   }
@@ -519,7 +528,7 @@ async function fetchAll() {
   /* scores.json is the completed weeks, and only the completed weeks -- the
      projected table needs a record to add this week onto, and live.json knows
      nothing before kickoff. */
-  const [status, live, scores, standings, players, model] = await Promise.all([
+  const [status, live, scores, standings, players, model, ahead] = await Promise.all([
     loadJSON("/data/status.json", { fresh: true }).catch(() => null),
     loadJSON("/data/live.json", { fresh: true }).catch(() => null),
     loadJSON("/data/scores.json", { fresh: true }).catch(() => null),
@@ -530,18 +539,20 @@ async function fetchAll() {
     // fetched once and cached.
     loadJSON("/data/players.json", { fresh: true }).catch(() => null),
     loadJSON("/archive/projection-error.json").catch(() => null),
+    // the playoff weeks still to come; not written before the last regular week
+    loadJSON("/data/ahead.json", { fresh: true }).catch(() => null),
   ]);
-  return { status, live, scores, standings, players, model };
+  return { status, live, scores, standings, players, model, ahead };
 }
 
 const charts = [];
 let wired = false;
 
-function paint({ status, live, scores, standings, players, model }) {
+function paint({ status, live, scores, standings, players, model, ahead }) {
   // This page follows the feed on its own, so the masthead stamp should show
   // the feed's age rather than offering a reload for numbers already on screen.
   stampSynced(status);
-  if (!absorb({ status, live, players, model, scores, standings })) {
+  if (!absorb({ status, live, players, model, scores, standings, ahead })) {
     el("banner").innerHTML = note("error",
       "No live data yet. The season so far is on " +
       '<a href="/standings/">Standings</a> and <a href="/season/">Season</a>.');

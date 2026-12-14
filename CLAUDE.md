@@ -68,6 +68,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 | `odds.json` | team-snapshot | `taken`, `week`, `playoffPct` — appended over time |
 | `schedule.json` | team-week | `matchupPeriodId`, `opponent`, `isHome` |
 | `players.json` | roster entry, this week | `slot` (`BE` = bench and IR), `pos`, `proj` (pre-game), `actual`, `left`, `gameId`, `proTeam`, `opp`, `nfl`, `vs`, `line`, `injury`, `ceil` |
+| `ahead.json` | starter of a best lineup, per playoff week to come | `week`, `pos`, `proj`, `gameId` — ESPN's projections, optimal lineup off today's roster; written from the last regular week on |
 | `games.json` | NFL game, this week | `kickoff`, `state`, `left`, `home`, `away`, `homeScore`, `awayScore`, `detail`, `tv`, `poss`, `redzone`, `down` |
 | `lineups.json` | team-week | `actual`, `optimal`, `autopilot`, `benchBest` |
 | `positions.json` | team-week | `QB`, `RB`, `WR`, `TE`, `K`, `DST` |
@@ -168,6 +169,11 @@ the last one *settled*; `weeksThrough()` takes the lower against the data.
 
 **Live and Matchup are the only pages that want the in-progress week**, via
 `live.json`.
+
+In the first week of a playoff round the second is still to be played, so a
+lead is not a result. `aheadDraws()` (`sim.js`) is the one place a week to come
+is drawn, from `ahead.json` or, without it, regular-season averages; `/live/`,
+`/matchup/` and `/playoffs/` all use it, so their win% is the same number.
 
 `status.updated` is the loop's heartbeat -- it moves every pass whether or not
 anything was fetched. `status.changed` is the mtime of the newest data file,

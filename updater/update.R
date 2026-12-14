@@ -24,6 +24,7 @@ source(here("cadence.R"))
 source(here("lineups.R"))
 source(here("positions.R"))
 source(here("players.R"))
+source(here("ahead.R"))
 
 LEAGUE <- Sys.getenv("FFL_LEAGUE_ID", "252353")
 OUT    <- Sys.getenv("OUT_DIR", "/srv/data")
@@ -236,6 +237,19 @@ pass <- function() {
     if (sim_ok) tryCatch(record_odds(OUT, complete_week(state)), error = function(e)
       message(ts(), "  odds.json  FAILED: ", conditionMessage(e)))
     ok <- sim_ok && ok
+  }
+
+  # The playoff weeks still to come, from ESPN's projections for them. Every
+  # three hours: they move on injury news, not on the clock, and each pass is
+  # two requests a week. Not part of `ok`: the pages fall back to each team's
+  # season average without it.
+  ahead <- weeks_ahead(state)
+  if (mode != "offseason" && length(ahead) &&
+      (ONCE || !identical(state$aheadFor, ahead) || due(state, "ahead", 3 * 3600))) {
+    if (refresh(OUT, "ahead.json", \() season_ahead(
+          state$season, LEAGUE, ahead,
+          get = \(...) throttled(\() espn_get(...)),
+          games = \(...) throttled(\() nfl_games(...))))) state$aheadFor <- ahead
   }
 
   # Lineup grades for completed weeks. Settled weeks are cached in the file, so

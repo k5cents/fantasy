@@ -223,12 +223,98 @@ function rosterDraws(rows, players, lcg) {
   };
 }
 
+/* ── a week nobody has played yet ────────────────────────────────────────
+
+   A playoff round is two NFL weeks added, so during its first the second has
+   to be drawn too. /playoffs/ always did; /live/ and /matchup/ stopped at the
+   end of the week in play until 2026-12-14, and read 100% on a lead with a
+   whole week to come while the bracket said 85%. All three draw it here now,
+   from the same seed, so they cannot disagree.
+
+   From ahead.json where it has the week: the best lineup each roster could
+   field by ESPN's projections (updater/ahead.R), drawn player by player like
+   any other. The misses are the archive's pre-game ones, so a number ESPN
+   gave a week early is treated as being as good as one given at kickoff --
+   which makes these draws a little narrower than they should be.
+
+   Without it, from the team model: a normal around each team's
+   regular-season average, with the league's week-to-week spread around a
+   team's own average. The average is shrunk toward the league's by how much
+   of the spread between teams is real rather than thirteen weeks of luck --
+   the share left after taking off what sd²/weeks of noise alone would give.
+   It knows nothing of injuries or who is hot. This was the bracket's only
+   model until 2026-12-14. `reg` is the settled regular season's scores; with
+   none, every team gets the same flat guess, which in a matchup is only a
+   spread. */
+function teamModel(reg) {
+  const by = d3.group(reg, (d) => d.abbrev);
+  const lg = d3.mean(reg, (d) => d.points) ?? 100;
+  const means = new Map([...by].map(([a, v]) => [a, d3.mean(v, (d) => d.points)]));
+  const sd = d3.deviation(reg, (d) => d.points - means.get(d.abbrev)) ?? 25;
+  const weeks = d3.mean([...by.values()], (v) => v.length) || 1;
+  const vObs = d3.variance([...means.values()]) ?? 0;
+  const k = vObs > 0 ? Math.max(0, vObs - (sd * sd) / weeks) / vObs : 0;
+  return { sd, mu: (a) => lg + k * ((means.get(a) ?? lg) - lg) };
+}
+
+/* Every team's score in NFL week `week`: { draws: abbrev -> SIMS scores,
+   mean: abbrev -> points, projected, key }. `projected` says which model it
+   was. Sorted, and seeded by the week alone, so the answer is the same
+   whichever page asks and in whatever order it holds the teams; remembered,
+   because the polls come every minute and the projections every few hours. */
+const aheadMemo = new Map();
+export function aheadDraws(week, abbrevs, { ahead, reg, model }) {
+  const teams = [...abbrevs].sort();
+  const ps = (Array.isArray(ahead) ? ahead : []).filter((p) => p.week === week && teams.includes(p.abbrev));
+  const key = JSON.stringify([week, teams, ps, !!model, ps.length ? 0 : (reg ?? []).map((d) => d.points)]);
+  const was = aheadMemo.get(week);
+  if (was?.key === key) return was;
+
+  const lcg = d3.randomLcg(SEED + week);
+  const draws = new Map(teams.map((a) => [a, new Float32Array(SIMS)]));
+  let mean = d3.rollup(ps, (v) => d3.sum(v, (p) => +p.proj || 0), (p) => p.abbrev);
+  // a file with a roster missing is no use: that team would score nothing
+  const fill = teams.every((a) => mean.get(a) > 0)
+    ? playerDraws(teams.map((abbrev) => ({ abbrev, scored: 0 })), ps, model, lcg, { sims: SIMS, trust: true })
+    : null;
+  if (fill) {
+    const fin = new Float64Array(teams.length), out = teams.map((a) => draws.get(a));
+    for (let s = 0; s < SIMS; s++) {
+      fill(fin, s);
+      for (let i = 0; i < fin.length; i++) out[i][s] = fin[i];
+    }
+  } else {
+    const tm = teamModel(reg ?? []), normal = d3.randomNormal.source(lcg)(0, 1);
+    mean = new Map(teams.map((a) => [a, tm.mu(a)]));
+    for (const [a, out] of draws) for (let s = 0; s < SIMS; s++) out[s] = mean.get(a) + tm.sd * normal();
+  }
+  const got = { key, draws, mean, projected: !!fill };
+  aheadMemo.set(week, got);
+  return got;
+}
+
+/* The rest of a playoff round, for a page showing one matchup: puts the weeks
+   after this one onto each row as `ahead` (points expected) and `aheadFins`
+   (the draws), which simulate() adds to the week's own. `remaining` stays this
+   week's alone, because it is what players.json is checked against. Returns
+   { weeks, projected, key }, or null in a round's last week. */
+export function addAhead(rows, weeks, data) {
+  if (!weeks.length) return null;
+  const got = weeks.map((w) => aheadDraws(w, rows.map((d) => d.abbrev), data));
+  for (const d of rows) {
+    d.ahead = d3.sum(got, (g) => g.mean.get(d.abbrev));
+    d.aheadFins = got.map((g) => g.draws.get(d.abbrev));
+  }
+  return { weeks, projected: got.every((g) => g.projected), key: got.map((g) => g.key).join() };
+}
+
 /* Finishes are counted into BIN-point buckets as they are drawn, split by
    whether that draw cleared the median, rather than kept: the chart wants a
    shape, and 200,000 floats a minute is a lot to hold for one. */
 const BIN = 2, BINS = 200;
 
-/* `rows` is one per roster: abbrev, opp, matchupId, scored, remaining, toPlay.
+/* `rows` is one per roster: abbrev, opp, matchupId, scored, remaining, toPlay,
+   and from addAhead() the playoff round's weeks still to come.
    `players` and `model` are players.json and /archive/projection-error.json,
    either of which may be missing.
 
@@ -263,6 +349,7 @@ export function simulate(rows, players, model, { sims = SIMS, trust = false, kee
 
   for (let s = 0; s < sims; s++) {
     fill(fin, s);
+    for (let i = 0; i < n; i++) for (const a of rows[i].aheadFins ?? []) fin[i] += a[s];
     lines[s] = lineOf(fin);
     for (const [i, out] of kept) out[s] = fin[i];
     for (let i = 0; i < n; i++) {
@@ -314,7 +401,7 @@ function humps(rows, sims, hit, miss, total, denom) {
   const hist = [];
   let xMax = 0;
   rows.forEach((d, i) => {
-    if (d.remaining < 0.01) return;
+    if (d.remaining < 0.01 && !d.aheadFins) return;
     const t = total[i], k = denom(i);
     let seen = 0, first = 0, last = 0;
     while (seen + t[first] < sims * 0.005) seen += t[first++];

@@ -21,7 +21,7 @@
 import { Plot, ownerTag, loadJSON, responsive, base, fmt, viridis, textOn,
          sortableTable, seasonRecords, playedScores, stampSynced,
          regularWeeks, periodWeeks, ROUND1, ROUND2, playoffSeeds, thisWeek } from "./app.js";
-import { SEED, cutOf, simulate } from "./sim.js";
+import { SIMS, aheadDraws, cutOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
 
@@ -303,26 +303,9 @@ function paintRace(rows, R, cert, espn) {
    The ladder (ROUND1, ROUND2) is in app.js, which /live/ and /matchup/ name
    their games from too. */
 
-/* Weeks nobody has set a lineup for yet are drawn from each team's
-   regular-season scoring: a normal around its weekly average, with the
-   league's week-to-week spread around a team's own average. The average is
-   shrunk toward the league's by how much of the spread between teams is real
-   rather than thirteen weeks of luck -- the share left after taking off what
-   sd²/weeks of noise alone would give. It knows nothing of injuries or
-   who is hot; it is the honest version of "about what they've been". */
-function teamModel(reg) {
-  const by = d3.group(reg, (d) => d.abbrev);
-  const lg = d3.mean(reg, (d) => d.points);
-  const means = new Map([...by].map(([a, v]) => [a, d3.mean(v, (d) => d.points)]));
-  const sd = d3.deviation(reg, (d) => d.points - means.get(d.abbrev)) ?? 25;
-  const weeks = d3.mean([...by.values()], (v) => v.length) || 1;
-  const vObs = d3.variance([...means.values()]) ?? 0;
-  const k = vObs > 0 ? Math.max(0, vObs - (sd * sd) / weeks) / vObs : 0;
-  return { sd, k, mu: (a) => lg + k * ((means.get(a) ?? lg) - lg) };
-}
-
 /* Every draw plays out both rounds. `pts(t, w, s)` is team t's score in NFL
-   week w on draw s: banked, this week's simulated finish, or the team model. */
+   week w on draw s: banked, this week's simulated finish, or a week still to
+   come (sim.js, aheadDraws()). */
 function playBracket(seeds, r1Weeks, r2Weeks, pts, sims) {
   const n = seeds.length;
   const place = seeds.map(() => new Float64Array(n));
@@ -421,7 +404,7 @@ function wire(grid, edges) {
   draw();
 }
 
-function paintBracket({ status, live, scores, standings, players, model }) {
+function paintBracket({ status, live, scores, standings, players, model, ahead }) {
   const REG = regularWeeks(status);
   const complete = status?.complete ?? 0, week = status?.week;
   const r1Weeks = periodWeeks(status, REG + 1), r2Weeks = periodWeeks(status, REG + 2);
@@ -467,16 +450,9 @@ function paintBracket({ status, live, scores, standings, players, model }) {
     cur = { week, rows: tw.rows, sim, at, started, final, byPlayer: sim?.byPlayer ?? false };
   }
 
-  const tm = teamModel(reg);
-  const sims = cur?.sim?.sims ?? 20000;
-  // a second stream, so the team-model draws never shift the player draws
-  const normal = d3.randomNormal.source(d3.randomLcg(SEED + 1))(0, 1);
+  const sims = cur?.sim?.sims ?? SIMS;
   const future = allWeeks.filter((w) => !seeds.every((a) => fixed.has(`${a}|${w}`)) && w !== cur?.week);
-  const drawn = new Map(future.flatMap((w) => seeds.map((a) => {
-    const mu = tm.mu(a), arr = new Float32Array(sims);
-    for (let s = 0; s < sims; s++) arr[s] = mu + tm.sd * normal();
-    return [`${a}|${w}`, arr];
-  })));
+  const drawn = new Map(future.map((w) => [w, aheadDraws(w, seeds, { ahead, reg, model })]));
   const pts = (t, w, s) => {
     const a = seeds[t], key = `${a}|${w}`;
     if (fixed.has(key)) return fixed.get(key);
@@ -484,7 +460,7 @@ function paintBracket({ status, live, scores, standings, players, model }) {
       const i = cur.at.get(a);
       return cur.sim ? cur.sim.fins.get(i)[s] : cur.rows[i].scored;
     }
-    return drawn.get(key)?.[s] ?? tm.mu(a);
+    return drawn.get(w).draws.get(a)[s];
   };
   const B = playBracket(seeds, r1Weeks, r2Weeks, pts, sims);
 
@@ -624,7 +600,7 @@ function paintBracket({ status, live, scores, standings, players, model }) {
 }
 
 async function fetchAll() {
-  const [status, live, scores, standings, sim, players, model] = await Promise.all([
+  const [status, live, scores, standings, sim, players, model, ahead] = await Promise.all([
     loadJSON("/data/status.json", { fresh: true }).catch(() => null),
     loadJSON("/data/live.json", { fresh: true }).catch(() => null),
     loadJSON("/data/scores.json", { fresh: true }).catch(() => null),
@@ -632,8 +608,9 @@ async function fetchAll() {
     loadJSON("/data/sim.json", { fresh: true }).catch(() => null),
     loadJSON("/data/players.json", { fresh: true }).catch(() => null),
     loadJSON("/archive/projection-error.json").catch(() => null),
+    loadJSON("/data/ahead.json", { fresh: true }).catch(() => null),
   ]);
-  return { status, live, scores, standings, sim, players, model };
+  return { status, live, scores, standings, sim, players, model, ahead };
 }
 
 /* live.json in simulate()'s shape, with each roster's opponent paired from
@@ -651,7 +628,7 @@ function shape(live) {
   return rows;
 }
 
-function paint({ status, live, scores, standings, sim, players, model }) {
+function paint({ status, live, scores, standings, sim, players, model, ahead }) {
   stampSynced(status);
   const REG = regularWeeks(status);
   const week = status?.week, complete = status?.complete ?? 0;
@@ -668,7 +645,7 @@ function paint({ status, live, scores, standings, sim, players, model }) {
   if (complete >= REG && standings?.length) {
     RACE.forEach((id) => show(id, false));
     BRACKET.forEach((id) => show(id, true));
-    paintBracket({ status, live, scores, standings, players, model });
+    paintBracket({ status, live, scores, standings, players, model, ahead });
     return status;
   }
   BRACKET.forEach((id) => show(id, false));
