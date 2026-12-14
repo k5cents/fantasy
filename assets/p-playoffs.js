@@ -479,21 +479,36 @@ function paintBracket({ status, live, scores, standings, players, model, ahead }
     if (cur && w === cur.week && cur.at.has(a) && cur.started) return cur.rows[cur.at.get(a)].scored;
     return null;
   };
+  /* A game's own page, /matchup/<manager>/, which shows the round as of one
+     week: the week in play, the round's last once it is over, its first when
+     it is next up. Null when the round is further off than that page goes. */
+  const matchupHref = (a, weeks) => {
+    if (weeks.includes(week)) return `/matchup/${a}/`;
+    const w = week > weeks[0] ? weeks[weeks.length - 1] : weeks[0] === week + 1 ? weeks[0] : null;
+    return w && `/matchup/${a}/?week=${w}`;
+  };
   // no score until a week of the round has begun: a 0.0 would read as a result
+  // the score is a link too only because it has a tooltip: it sits over the
+  // box's own link, and would otherwise be a dead spot in the middle of it
   const scoreCell = (a, weeks) => {
     const legs = weeks.map((w) => legOf(a, w));
     if (legs.every((x) => x == null)) return '<span class="bk-tot num bk-none">—</span>';
-    return `<span class="bk-tot num${inPlay(weeks) ? " live" : ""}" ` +
+    const href = matchupHref(a, weeks), tag = href ? "a" : "span";
+    return `<${tag} class="bk-tot num${inPlay(weeks) ? " live" : ""}" ` +
+      (href ? `href="${href}" tabindex="-1" ` : "") +
       `title="${legs.map((x) => (x == null ? "—" : fmt.pts(x))).join(" + ")}">` +
-      `${fmt.pts(d3.sum(legs))}</span>`;
+      `${fmt.pts(d3.sum(legs))}</${tag}>`;
   };
   const teamRow = (a, side, weeks, p, decided) =>
     `<div class="bk-team${decided == null ? "" : decided ? " won" : " lost"}" data-side="${side}">` +
     `<span class="bk-seed">${idx.get(a) + 1}</span>${ownerTag(a)}${scoreCell(a, weeks)}` +
     `<span class="bk-p num">${decided != null ? (decided ? "✓" : "") : pctCell(p)}</span></div>`;
-  const box = (key, row, col, name, body, cls = "") =>
+  /* The whole box opens the game, by way of its name: ownerTag() is a link
+     already and links can't nest, so the name's is stretched over the box
+     (.bk-link in gaa.css) with the managers' own left on top of it. */
+  const box = (key, row, col, name, body, cls = "", href = null) =>
     `<div class="bk-game${cls}" data-box="${key}" style="grid-row:${row};grid-column:${col}">` +
-    `<div class="bk-name">${name}</div>${body}</div>`;
+    `<div class="bk-name">${href ? `<a class="bk-link" href="${href}">${name}</a>` : name}</div>${body}</div>`;
 
   const r1Over = settled(r1Weeks), r2Over = settled(r2Weeks);
   const boxes = [];
@@ -501,7 +516,8 @@ function paintBracket({ status, live, scores, standings, players, model, ahead }
     const g = ROUND1[gi], ph = B.r1Win[gi][0] / sims;
     boxes.push(box(`r1-${gi}`, row, 1, `${g.name} · ${g.hi} v ${g.lo}`,
       teamRow(seeds[g.hi - 1], 0, r1Weeks, ph, r1Over ? ph === 1 : null) +
-      teamRow(seeds[g.lo - 1], 1, r1Weeks, 1 - ph, r1Over ? ph === 0 : null)));
+      teamRow(seeds[g.lo - 1], 1, r1Weeks, 1 - ph, r1Over ? ph === 0 : null),
+      "", matchupHref(seeds[g.hi - 1], r1Weeks)));
   }
   for (const [gi, row] of LAYOUT.r2) {
     const g = ROUND2[gi];
@@ -519,7 +535,10 @@ function paintBracket({ status, live, scores, standings, players, model, ahead }
           .map(([t, c]) => `<span class="bk-cand">${ownerTag(seeds[t])}<span class="num">${fmt.pct(c / sims)}</span></span>`)
           .join("") + "</div>";
     };
-    boxes.push(box(`r2-${gi}`, row, 2, g.name, side(0) + side(1), gi === 0 ? " bk-final" : ""));
+    // no game to open until round one has said who is in it
+    const first = r1Over ? seeds[[...B.r2Occ[gi][0].keys()][0]] : null;
+    boxes.push(box(`r2-${gi}`, row, 2, g.name, side(0) + side(1), gi === 0 ? " bk-final" : "",
+      first && matchupHref(first, r2Weeks)));
   }
   /* The end column: who the title game's winner and the Griz Bowl's loser
      become. Until that's settled, everyone who still can, with their odds --
