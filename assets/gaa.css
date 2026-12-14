@@ -810,9 +810,15 @@ h1 .meta a { color: var(--muted); white-space: nowrap; }
 .mu-feed .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mu-feed .ln { font-size: .76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* /live/: the door into each matchup, under the chart that shows them all */
-.mu-links { flex-wrap: wrap; margin: .9rem 0 0; }
-.mu-links a { background: var(--raised); }
+/* /live/'s chart rows, each a link to its game (p-live.js, rowLinks()): the box
+   is round the numbers, the target is the whole row */
+.row-link { cursor: pointer; }
+.row-link .hit { fill: transparent; }
+.row-link .box { fill: transparent; stroke: var(--border); }
+.row-link:hover .hit { fill: var(--fg); fill-opacity: .04; }
+.row-link:hover .box { stroke: var(--dim); }
+.row-link:focus-visible { outline: none; }
+.row-link:focus-visible .box { stroke: var(--accent); stroke-width: 2; }
 
 @media (max-width: 760px) {
   /* A phone drops the bars: two names, two numbers and a slot is all 375px

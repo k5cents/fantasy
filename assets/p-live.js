@@ -5,7 +5,7 @@
    /data/live.json, which the updater rewrites every 60 seconds while a game
    window is open and hourly the rest of the week. */
 
-import { Plot, ownerColor, ownerVar, ownerTag, loadJSON, responsive, base, fmt,
+import { Plot, ownerColor, ownerTag, loadJSON, responsive, base, fmt,
          sortableTable, seasonRecords, playedScores,
          stampSynced, isPlayoffWeek, regularWeeks, periodOf, periodWeeks, bracketGames,
          roundBanked, thisWeek } from "./app.js";
@@ -120,6 +120,9 @@ function absorb({ status, live, players, model, scores, standings, ahead }) {
   return true;
 }
 
+// a game's rosters, the leader first
+const pairOf = (id) => S.rows.filter((d) => d.matchupId === id).sort((a, b) => a.slot - b.slot);
+
 // room for the abbrev labels, shared so both charts' axes line up
 const ML = 52;
 
@@ -228,7 +231,7 @@ function matchups(width, t) {
   const row = { fy: "matchupId" };
   const num = { ...row, x: xMax, y: mid, textAnchor: "end" };
 
-  return Plot.plot({
+  const svg = Plot.plot({
     ...base(),
     width, height,
     marginLeft: ML, marginRight: MR, marginTop: mt, marginBottom: mb,
@@ -278,6 +281,41 @@ function matchups(width, t) {
       Plot.ruleX([0], { stroke: t.border }),
     ],
   });
+  rowLinks(svg, width, MR, (2 * BAR + GAP) / 1.12);
+  return svg;
+}
+
+/* Every row of the chart opens its game, /matchup/<manager>/, with a box
+   round the numbers to say so. This replaced a strip of links under the chart,
+   which meant finding the game a second time (2026-12-14). One link a game, to
+   the leader's side: the page is the same from either, mirrored. Real SVG
+   links rather than a click handler, so a middle click and the keyboard work.
+   Appended over the finished chart, as p-standings.js does its cut line --
+   nothing in the chart has a tooltip for them to cover.
+
+   `tall` is the share of a row the two bars take up, from the bottom: the
+   numbers sit level with them, so a box the height of the row was mostly air
+   with its lower edge through the second score. The target takes in the gap
+   between rows, so there is nowhere to miss. */
+function rowLinks(svg, width, MR, tall) {
+  const NS = "http://www.w3.org/2000/svg";
+  const band = svg.scale("fy");
+  const rect = (cls, x, y, w, h) => {
+    const r = document.createElementNS(NS, "rect");
+    for (const [k, v] of Object.entries({ class: cls, x, y, width: w, height: h, rx: 8 })) r.setAttribute(k, v);
+    return r;
+  };
+  for (const id of S.matchups) {
+    const [a, b] = pairOf(id);
+    const y = band.apply(id), h = band.bandwidth, gap = band.step - h;
+    const link = document.createElementNS(NS, "a");
+    link.setAttribute("class", "row-link");
+    link.setAttribute("href", `/matchup/${a.abbrev}/`);
+    link.setAttribute("aria-label", b ? `${a.abbrev} v ${b.abbrev}, player by player` : `${a.abbrev}, player by player`);
+    link.append(rect("hit", 0, y - gap / 2, width, h + gap),
+      rect("box", width - MR - 4, y + h * (1 - tall) - 4, MR + 3, h * tall + 8));
+    svg.append(link);
+  }
 }
 
 /* ── if the projections hold ─────────────────────────────────────────────
@@ -509,19 +547,6 @@ function chrome(status) {
       : "";
 }
 
-/* Each game's own page, /matchup/<manager>/: the rosters behind a row of the
-   chart above. One link a game, to the leader's side -- the page is the same
-   game from either manager, mirrored. */
-function links() {
-  el("matchup-links").innerHTML = S.matchups.map((id) => {
-    const pair = S.rows.filter((d) => d.matchupId === id).sort((a, b) => a.slot - b.slot);
-    const g = pair[0].game;
-    return `<a href="/matchup/${pair[0].abbrev}/"${g ? ` title="${g.label}"` : ""}>` + pair.map((d) =>
-      `<span class="owner" style="--owner:${ownerVar(d.abbrev)}">${d.abbrev}</span>` +
-      `<span class="num">${fmt.pts(d.scored)}</span>`).join("") + "</a>";
-  }).join("");
-}
-
 /* ── wiring ──────────────────────────────────────────────────────────────── */
 
 async function fetchAll() {
@@ -559,7 +584,6 @@ function paint({ status, live, scores, standings, players, model, ahead }) {
     return status;
   }
   chrome(status);
-  links();
   if (!S.playoff) projected(scores, status);
   if (!wired) {
     wired = true;
