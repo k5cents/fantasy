@@ -320,14 +320,15 @@ const BIN = 2, BINS = 200;
 
    Options, all for /matchup/: `sims` for a cheaper run, `trust` to skip the
    reconciliation (see playerDraws), `keep` to hold on to every draw of the
-   players it picks, and `fins` -- row indexes -- to hold on to those rosters'
-   finishes draw by draw. /live/ passes none and gets what it always did. */
-export function simulate(rows, players, model, { sims = SIMS, trust = false, keep = null, fins = [] } = {}) {
+   players it picks, `fins` -- row indexes -- to hold on to those rosters'
+   finishes draw by draw, and `seed` to draw a later week as aheadDraws() does.
+   /live/ passes none and gets what it always did. */
+export function simulate(rows, players, model, { sims = SIMS, trust = false, keep = null, fins = [], seed = SEED } = {}) {
   const n = rows.length, cut = cutOf(n);
   const index = new Map(rows.map((d, i) => [d.abbrev, i]));
   const opp = rows.map((d) => index.get(d.opp) ?? -1);
 
-  const lcg = d3.randomLcg(SEED);
+  const lcg = d3.randomLcg(seed);
   const byPlayer = playerDraws(rows, players, model, lcg, { sims, trust, keep });
   const fill = byPlayer ?? rosterDraws(rows, players, lcg);
   const kept = new Map(fins.map((i) => [i, new Float32Array(sims)]));

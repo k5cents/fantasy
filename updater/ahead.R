@@ -1,4 +1,4 @@
-# The playoff weeks nobody has played yet: ahead.json.
+# The weeks nobody has played yet: ahead.json.
 #
 # A playoff round is two NFL weeks added together, so while its first is being
 # played the matchup is still mostly undecided -- and until 2026-12-14 /live/
@@ -14,14 +14,20 @@
 # it, ESPN's number taken at its word for anyone carrying an injury tag, and
 # lineup slots chosen perfectly by projection. The page simulates from these
 # rows exactly as it does from players.json (assets/sim.js, aheadDraws()).
+#
+# /matchup/ also shows the next week outright, behind its "future" link, which
+# is what `slot`, `vs`, `kickoff` and `injury` are for -- and why the regular
+# season gets its next week here too.
 
-#' The scoring weeks after the one in play, through the end of the playoffs.
-#' Empty until the last regular-season week, when the bracket first needs them,
-#' and NULL-safe: without ESPN's settings there is no telling what is left.
+#' The scoring weeks after the one in play: through the end of the playoffs
+#' from the last regular-season week, when the bracket first needs them, and
+#' just the next one before that. NULL-safe: without ESPN's settings there is
+#' no telling what is left.
 weeks_ahead <- function(state) {
-  if (is.null(state$regular) || is.null(state$week) || state$week < state$regular) return(integer(0))
+  if (is.null(state$regular) || is.null(state$week)) return(integer(0))
   w <- sort(unique(unlist(state$periods)))
-  w[w > max(state$week, state$regular)]
+  w <- w[w > state$week]
+  if (state$week < state$regular) utils::head(w, 1L) else w
 }
 
 #' Best projected lineup for every team in each of `weeks`.
@@ -42,15 +48,18 @@ season_ahead <- function(season, league, weeks, get = espn_get, games = nfl_game
       elig <- lapply(entries, function(e) as.integer(unlist(e$playerPoolEntry$player$eligibleSlots)))
       picked <- best_lineup(elig, proj, counts)
       if (!length(picked)) return(NULL)
-      do.call(rbind, lapply(picked, function(i) {
+      do.call(rbind, lapply(seq_along(picked), function(k) {
+        i <- picked[[k]]
         p <- entries[[i]]$playerPoolEntry$player
         data.frame(
           seasonId = as.integer(season), week = as.integer(week), teamId = as.integer(t$id),
           playerId = as.integer(p$id %||% entries[[i]]$playerId),
           name     = p$fullName %||% NA_character_,
+          slot     = unname(SLOTS[names(picked)[k]]),
           pos      = unname(POSITIONS[as.character(p$defaultPositionId %||% 0L)]),
           proTeam  = as.integer(p$proTeamId %||% 0L),
-          proj     = proj[i], stringsAsFactors = FALSE)
+          proj     = proj[i],
+          injury   = p$injuryStatus %||% NA_character_, stringsAsFactors = FALSE)
       }))
     }))
     # a week ESPN hasn't projected would read as ten rosters worth nothing
@@ -58,12 +67,9 @@ season_ahead <- function(season, league, weeks, get = espn_get, games = nfl_game
     g <- tryCatch(games(season, week), error = function(e) {
       message(ts(), "  ahead.json  no scoreboard for week ", week, ": ", conditionMessage(e)); NULL
     })
-    at <- if (is.null(g)) rep(NA_integer_, nrow(rows)) else {
-      a <- match(rows$proTeam, g$teamA)
-      ifelse(is.na(a), match(rows$proTeam, g$teamB), a)
-    }
-    rows$gameId <- if (is.null(g)) NA_character_ else g$gameId[at]
-    rows$left <- 1
+    rows <- roster_with_games(rows, g)
+    rows$kickoff <- if (is.null(g)) NA_character_ else g$kickoff[match(rows$gameId, g$gameId)]
+    rows$left <- 1   # even with no scoreboard to say so: none of it is played
     rows
   }))
 }

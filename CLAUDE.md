@@ -68,7 +68,7 @@ all-time pages are current the Monday a week ends rather than the next summer.
 | `odds.json` | team-snapshot | `taken`, `week`, `playoffPct` — appended over time |
 | `schedule.json` | team-week | `matchupPeriodId`, `opponent`, `isHome` |
 | `players.json` | roster entry, this week | `slot` (`BE` = bench and IR), `pos`, `proj` (pre-game), `actual`, `left`, `gameId`, `proTeam`, `opp`, `nfl`, `vs`, `line`, `injury`, `ceil` |
-| `ahead.json` | starter of a best lineup, per playoff week to come | `week`, `pos`, `proj`, `gameId` — ESPN's projections, optimal lineup off today's roster; written from the last regular week on |
+| `ahead.json` | starter of a best lineup, per week to come | `week`, `slot`, `pos`, `proj`, `gameId` — ESPN's projections, optimal lineup off today's roster; next week only until the last regular week, then every playoff week left |
 | `games.json` | NFL game, this week | `kickoff`, `state`, `left`, `home`, `away`, `homeScore`, `awayScore`, `detail`, `tv`, `poss`, `redzone`, `down` |
 | `lineups.json` | team-week | `actual`, `optimal`, `autopilot`, `benchBest` |
 | `positions.json` | team-week | `QB`, `RB`, `WR`, `TE`, `K`, `DST` |
@@ -105,7 +105,8 @@ bare path redirects.
 `/matchup/<manager>/` is that manager's game this week, in the Live section
 without a tab (`also` in `nav`). It is per manager, not per pair, so the URL
 is right every week. `?week=N` rebuilds a settled week from `/data/log/`
-alone, which is also where its through-the-week charts and scoring feed come
+alone, and next week's is there too ("future ›") with optimal lineups out of
+`ahead.json`. The log is also where its through-the-week charts and scoring feed come
 from -- the page reads the log's CSVs directly.
 
 A page is in the nav only once it is listed in `nav` in `R/build-site.R`:

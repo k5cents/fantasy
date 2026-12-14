@@ -239,7 +239,7 @@ pass <- function() {
     ok <- sim_ok && ok
   }
 
-  # The playoff weeks still to come, from ESPN's projections for them. Every
+  # The weeks still to come, from ESPN's projections for them. Every
   # three hours: they move on injury news, not on the clock, and each pass is
   # two requests a week. Not part of `ok`: the pages fall back to each team's
   # season average without it.

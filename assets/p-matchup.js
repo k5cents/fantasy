@@ -11,7 +11,9 @@
    HOW the week got where it is comes from /data/log/, the updater's
    append-on-change record, which Caddy already serves and nothing read until
    now. `?week=12` rebuilds a settled week from the log alone, which goes back
-   to week 4 of 2026 and no further.
+   to week 4 of 2026 and no further. Next week's number is there too, once its
+   opponents are known: the best lineup each roster could field by ESPN's
+   projections, from ahead.json, and labelled as that (see `nextWeek`).
 
    Like /live/, there is no build-time snapshot and the page repaints itself
    on the updater's cadence. */
@@ -20,7 +22,7 @@ import { Plot, ownerColor, ownerVar, loadJSON, loadHistory, loadPositions, respo
          seasonRecords, playedScores, parseStamp, rivalryHref, stampSynced, textOn,
          POSITIONS, posLabel, regularWeeks, isPlayoffWeek, periodOf, periodWeeks,
          bracketGames, roundBanked, thisWeek } from "./app.js";
-import { addAhead, cutOf, simulate } from "./sim.js";
+import { SEED, addAhead, cutOf, simulate } from "./sim.js";
 
 const d3 = globalThis.d3;
 const el = (id) => document.getElementById(id);
@@ -299,21 +301,68 @@ function replay() {
 
 /* ── shaping ─────────────────────────────────────────────────────────────── */
 
+/* live.json's rows, or the log's in the same shape, for simulate(). */
+const weekRows = (live) => live.map((d, i) => {
+  const scored = +d.totalPointsLive || 0;
+  const proj = Math.max(+d.totalProjectedPointsLive || 0, scored);   // as /live/
+  return { i, abbrev: d.abbrev, teamId: d.teamId, matchupId: d.matchupId, scored, proj,
+    remaining: proj - scored, toPlay: +d.toPlay || 0,
+    winProb: d.winProb == null ? null : +d.winProb, final: proj - scored < 0.01, prior: 0 };
+});
+
+/* Next week, if it can be shown: its games from schedule.json and its lineups
+   from ahead.json. Null when either is missing. Only next week, because that
+   is as far as the opponents go: ESPN pairs a playoff round when the one
+   before it ends. */
+function nextWeek({ status, schedule, ahead }) {
+  const week = (status?.week ?? NaN) + 1;
+  const games = (schedule ?? []).filter((d) => d.seasonId === status?.season &&
+    d.matchupPeriodId === periodOf(status, week));
+  const players = (ahead ?? []).filter((p) => p.seasonId === status?.season && p.week === week);
+  const has = new Set(players.map((p) => p.abbrev));
+  return games.length && games.every((g) => has.has(g.abbrev)) ? { week, games, players } : null;
+}
+
+/* Its rows. Nothing has been scored, so a roster is its projection -- except
+   in a playoff round's second week, where the week in play comes first: what
+   it has banked is `prior`, what it still has coming `priorLeft`, and its
+   draws go in as `aheadFins` just as next week's do on the current page. Both
+   pages therefore add the same two sets of draws and say the same win%. */
+function nextRows({ games, players }, D) {
+  const { status, model } = D, week = status.week;
+  const mean = d3.rollup(players, (v) => d3.sum(v, (p) => +p.proj || 0), (p) => p.abbrev);
+  const rows = games.map((g, i) => ({ i, abbrev: g.abbrev, teamId: g.teamId, matchupId: g.matchupId,
+    scored: 0, proj: mean.get(g.abbrev), remaining: mean.get(g.abbrev), toPlay: 9,
+    winProb: null, final: false, prior: 0, priorLeft: 0 }));
+  if (!isPlayoffWeek(status, week) || periodOf(status, week) !== periodOf(status, week + 1)) return rows;
+  if (!Array.isArray(D.live) || !D.live.length) return null;   // half a round is not a score
+  const now = weekRows(D.live), prior = roundBanked(status, D.scores, week);
+  const ps = thisWeek(now, D.players, week, prior).players;
+  const sim = simulate(now, ps, model, { fins: d3.range(now.length) });
+  for (const d of rows) {
+    const i = now.findIndex((x) => x.abbrev === d.abbrev);
+    if (i < 0) return null;
+    d.prior = d.scored = prior(d.abbrev) + now[i].scored;
+    d.priorLeft = now[i].remaining;
+    d.proj += d.prior + d.priorLeft;
+    d.aheadFins = [sim.fins.get(i).map((x) => x - now[i].scored)];
+  }
+  return rows;
+}
+
 function absorb(D) {
   const { status, week, cur, log, model } = D;
+  const next = nextWeek(D), future = !cur && week > (status?.week ?? Infinity);
+  if (future && next?.week !== week) return false;
   const season = status?.season;
   const xw = new Map((D.xw ?? []).filter((d) => d.seasonId === season).map((d) => [d.teamId, d.abbrev]));
   let live = cur ? D.live : null, players = cur ? D.players : null;
-  if (!cur) ({ live, players } = fromLog(log, xw));
-  if (!Array.isArray(live) || !live.length) return false;
+  if (future) players = next.players;
+  else if (!cur) ({ live, players } = fromLog(log, xw));
+  if (!future && (!Array.isArray(live) || !live.length)) return false;
 
-  const rows = live.map((d, i) => {
-    const scored = +d.totalPointsLive || 0;
-    const proj = Math.max(+d.totalProjectedPointsLive || 0, scored);   // as /live/
-    return { i, abbrev: d.abbrev, teamId: d.teamId, matchupId: d.matchupId, scored, proj,
-      remaining: proj - scored, toPlay: +d.toPlay || 0,
-      winProb: d.winProb == null ? null : +d.winProb, final: proj - scored < 0.01, prior: 0 };
-  });
+  const rows = future ? nextRows(next, D) : weekRows(live);
+  if (!rows) return false;
 
   /* A playoff week: the matchup is the round, two NFL weeks added, so the
      score, the humps and Win% are the banked first week plus this one, as on
@@ -323,17 +372,19 @@ function absorb(D) {
   let simPlayers = players;
   if (isPlayoffWeek(status, week)) {
     const period = periodOf(status, week), weeks = periodWeeks(status, period);
-    const prior = roundBanked(status, D.scores, week);
-    simPlayers = thisWeek(rows, players, week, prior).players;
-    for (const d of rows) {
-      d.prior = prior(d.abbrev);
-      d.scored += d.prior; d.proj += d.prior;
+    if (!future) {   // nextRows() has been through this already
+      const prior = roundBanked(status, D.scores, week);
+      simPlayers = thisWeek(rows, players, week, prior).players;
+      for (const d of rows) {
+        d.prior = prior(d.abbrev);
+        d.scored += d.prior; d.proj += d.prior;
+      }
     }
     const rest = addAhead(rows, weeks.filter((w) => w > week),
                           { ahead: D.ahead, reg: playedScores(D.scores, status), model });
     /* Looking back at a round's first week, the second only goes into the
        win% line, which is what we'd have said then; the score is the week's. */
-    if (!cur) for (const d of rows) delete d.ahead;
+    if (!cur && !future) for (const d of rows) delete d.ahead;
     for (const d of rows) {
       d.proj += d.ahead ?? 0;
       d.final = d.remaining < 0.01 && !d.ahead;
@@ -347,7 +398,7 @@ function absorb(D) {
   const started = d3.sum(rows, (d) => d.scored - d.prior) > 0;
   const allFinal = started && rows.every((d) => d.final);
 
-  Object.assign(M, { status, season, week, cur, model, log, rows, started, allFinal,
+  Object.assign(M, { status, season, week, cur, future, next, model, log, rows, started, allFinal,
     scores: D.scores, standings: D.standings, odds: D.odds });
   M.matchups = [...d3.group(rows, (d) => d.matchupId).values()];
   const a = rows.find((d) => d.abbrev === ME);
@@ -381,7 +432,8 @@ function absorb(D) {
 
   /* Kickoff windows -- Thursday, Sunday at one, at four, at night, Monday --
      as the starts within forty minutes of each other. */
-  const kicks = [...new Set([...(M.games ?? []).map((g) => +g.kick), ...[...M.tl.kick.values()].map(Number)])]
+  const kicks = [...new Set([...(M.games ?? []).map((g) => +g.kick), ...[...M.tl.kick.values()].map(Number),
+    ...(future ? players.filter((p) => p.kickoff).map((p) => +new Date(p.kickoff)) : [])])]
     .sort((x, y) => x - y);
   const slots = [];
   for (const k of kicks) {
@@ -401,7 +453,7 @@ function absorb(D) {
     // no scoreboard, no clock: a player with points has played, and that is
     // all that can be said
     const left = p.left ?? (p.actual == null ? 1 : 0);
-    const kick = kickOf(p.gameId);
+    const kick = kickOf(p.gameId) ?? (p.kickoff ? new Date(p.kickoff) : null);
     return { ...p, proj, got, left, liveProj: got + proj * left, delta: got - proj * (1 - left),
       game: gameById.get(p.gameId) ?? null, kick, slotW: slotOf(kick),
       played: p.state === "in" || p.state === "post" || (p.state == null && p.actual != null) };
@@ -426,8 +478,9 @@ function absorb(D) {
 
   /* The whole league is drawn, not just this game: the median is the other
      half of the week and it is everybody's scores. */
-  M.sim = !cur || allFinal ? null : simulate(rows, simPlayers, model, {
-    keep: (p) => ids.has(p.teamId), fins: M.pair.map((d) => d.i) });
+  M.sim = !(cur || future) || allFinal ? null : simulate(rows, simPlayers, model, {
+    keep: (p) => ids.has(p.teamId), fins: M.pair.map((d) => d.i),
+    ...(future ? { trust: true, seed: SEED + week } : {}) });
   M.left = null;
   if (M.sim?.byPlayer && M.b) leftToPlay();
 
@@ -478,7 +531,7 @@ function leftToPlay() {
           pts: d3.sum(ps.filter((p) => p.abbrev === s.abbrev), (p) => p.proj * p.left),
           n: ps.filter((p) => p.abbrev === s.abbrev).length })) };
     });
-  // a playoff round's second week is undecided too, and no window's to claim
+  // a playoff round's other week is undecided too, and no window's to claim
   const later = !a.aheadFins ? 0 : d3.variance(d3.range(n), (s) =>
     d3.sum(a.aheadFins, (x) => x[s]) - d3.sum(b.aheadFins, (x) => x[s])) ?? 0;
   const tot = d3.sum(wins, (w) => w.v) + later || 1;
@@ -505,14 +558,14 @@ const chip = (abbrev, extra = "") =>
 const note = (cls, html) => `<div class="${cls}" style="margin-bottom:1.5rem">${html}</div>`;
 
 function chrome() {
-  const { status, week, cur, a, b } = M;
-  const state = !cur ? "replayed from the log" : M.allFinal ? "final" : M.started ? "" : "not started";
+  const { status, week, cur, future, next, a, b } = M;
+  const state = future ? "projected" : !cur ? "replayed from the log" : M.allFinal ? "final" : M.started ? "" : "not started";
   const wk = (n, label) => `<a href="/matchup/${ME}/${n === status?.week ? "" : `?week=${n}`}">${label}</a>`;
   const po = M.playoff;
   el("meta").innerHTML = [
     po ? `${M.season} · ${po.game?.name ?? "playoffs"} · round ${po.round}, week ${po.leg} of ${po.weeks.length}`
       : `${M.season} · week ${week}`, state,
-    [week > 1 ? wk(week - 1, "‹ prev") : "", week < (status?.week ?? week) ? wk(week + 1, "next ›") : ""]
+    [week > 1 ? wk(week - 1, "‹ prev") : "", week < (status?.week ?? week) ? wk(week + 1, "next ›") : cur && next ? wk(week + 1, "future ›") : ""]
       .filter(Boolean).join(" "),
   ].filter(Boolean).join(" · ");
 
@@ -523,7 +576,7 @@ function chrome() {
     const here = pair.some((d) => d.abbrev === ME);
     const first = pair.find((d) => d.abbrev === ME) ?? pair[0];
     return `<a href="${href(first.abbrev)}"${here ? ' aria-current="page"' : ""}>` +
-      [first, ...pair.filter((d) => d !== first)].map((d) => `${chip(d.abbrev)}<span class="num">${fmt.pts(d.scored)}</span>`).join("") + `</a>`;
+      [first, ...pair.filter((d) => d !== first)].map((d) => `${chip(d.abbrev)}<span class="num">${fmt.pts(future ? d.proj : d.scored)}</span>`).join("") + `</a>`;
   }).join("");
 
   el("banner").innerHTML =
@@ -531,8 +584,13 @@ function chrome() {
       ? note("error", `Upstream has been failing since ${status.staleSince ?? "a while ago"}. ` +
           "These numbers are the last good ones, not live.")
     : !a ? note("error", `${esc(ME)} has no matchup in week ${week}.`)
+    : future ? note("badge warn", `Optimal lineups by ESPN's projections, not the ones managers have set`)
     : "";
+  el("lineup-flag").hidden = !future;
   for (const id of ["s-duel", "s-rosters", "s-totals", "s-time"]) el(id).hidden = !a;
+  // nobody has moved off a projection yet, and there is no week to look back through
+  if (future) el("s-time").hidden = true;
+  el("drift-a").closest(".card").hidden = !!future;
 }
 
 /* The scoreboard line above the humps: who, how many, how likely. The win
@@ -549,7 +607,8 @@ function score() {
       `<a class="mu-name" href="/manager/${s.abbrev}/">${s.abbrev}</a>` +
       `<div class="mu-sub">${st ? `${fmt.rec(st.wins, st.losses, st.ties)} · ${fmt.ord(st.playoffSeed)}` : ""}</div>` +
       // a playoff round's first week, already in the score beside it
-      (s.prior > 0 ? `<div class="mu-sub">${fmt.pts(s.prior)} in week ${M.playoff.weeks[0]}</div>` : "") +
+      (s.prior > 0 ? `<div class="mu-sub">${fmt.pts(s.prior)} ${s.priorLeft > 0 ? "so far " : ""}in week ${M.playoff.weeks[0]}</div>` : "") +
+      (M.future ? `<div class="mu-sub">${fmt.pts(s.remaining)} projected in week ${M.week}</div>` : "") +
       (s.ahead ? `<div class="mu-sub">${fmt.pts(s.ahead)} projected in week ${M.playoff.ahead.weeks.join("–")}</div>` : "") + `</div>` +
       `<div class="mu-pts ${cls}"><b>${fmt.pts(s.scored)}</b>` +
       `<small>${s.final ? "final" : fmt.pts(s.proj)}</small></div>`;
@@ -705,7 +764,7 @@ function rosters() {
   const zip = (xs, ys) => d3.range(Math.max(xs.length, ys.length)).map((i) => [xs[i], ys[i]]);
   // this week's, in a playoff round too: the rows under it are this week's players
   const tot = (s, cls) => s
-    ? `<div class="mu-num ${cls}"><b>${fmt.pts(s.scored - s.prior)}</b><small>${s.remaining < 0.01 ? "" : fmt.pts(s.proj - s.prior - (s.ahead ?? 0))}</small></div>` : `<div></div>`;
+    ? `<div class="mu-num ${cls}"><b>${fmt.pts(s.scored - s.prior)}</b><small>${s.remaining < 0.01 ? "" : fmt.pts(s.scored - s.prior + s.remaining)}</small></div>` : `<div></div>`;
   const benchTot = (s, cls) => s
     ? `<div class="mu-num ${cls}"><b class="dim">${fmt.pts(s.benchPts)}</b></div>` : `<div></div>`;
   const head = (label, x, y) =>
@@ -739,11 +798,12 @@ function build(width, t) {
     let run = null;
     /* A playoff round's first week, banked: one segment, so the bar still
        ends at the round's projection in the score above. */
-    if (s.prior > 0) {
+    const before = s.prior + (s.priorLeft ?? 0);   // not over yet, seen from next week
+    if (before > 0) {
       const wk = M.playoff.weeks[0];
-      segs.push({ abbrev: s.abbrev, x1: x, xb: x + s.prior, x2: x + s.prior,
-        p: { name: `Week ${wk}`, label: `Week ${wk}`, slot: "banked", got: s.prior, left: 0, liveProj: s.prior } });
-      x += s.prior;
+      segs.push({ abbrev: s.abbrev, x1: x, xb: x + s.prior, x2: x + before,
+        p: { name: `Week ${wk}`, label: `Week ${wk}`, slot: "banked", got: s.prior, left: s.priorLeft ?? 0, liveProj: before } });
+      x += before;
       cuts.push({ abbrev: s.abbrev, x });
     }
     for (const p of s.order) {
@@ -1127,30 +1187,34 @@ async function fetchAll() {
   const status = await loadJSON("/data/status.json", { fresh: true }).catch(() => null);
   const week = ASK ?? status?.week ?? null;
   const cur = week != null && week === status?.week;
+  const future = week > (status?.week ?? Infinity);
   const fresh = (f) => loadJSON(`/data/${f}.json`, { fresh: true }).catch(() => null);
-  const [live, players, games, scores, standings, odds, model, xw, log, ahead] = await Promise.all([
-    cur ? fresh("live") : null,
-    cur ? fresh("players") : null,
+  const [live, players, games, scores, standings, odds, model, xw, log, ahead, schedule] = await Promise.all([
+    // next week needs this one too: in a playoff round they are added
+    cur || future ? fresh("live") : null,
+    cur || future ? fresh("players") : null,
     // optional: an updater from before 2026-12-04 writes no games.json, and
     // the page loses its NFL strip and its kickoff times, not its rosters
     cur ? fresh("games") : null,
     fresh("scores"), fresh("standings"), fresh("sim"),
     loadJSON("/archive/projection-error.json").catch(() => null),
     loadJSON("/archive/teams.json").catch(() => null),
-    status && week ? loadLog(status.season, week) : { players: [], games: [], teams: [], lines: [] },
-    fresh("ahead"),
+    status && week && !future ? loadLog(status.season, week) : { players: [], games: [], teams: [], lines: [] },
+    fresh("ahead"), cur || future ? fresh("schedule") : null,
   ]);
-  return { status, week, cur, live, players, games, scores, standings, odds, model, xw, log, ahead };
+  return { status, week, cur, live, players, games, scores, standings, odds, model, xw, log, ahead, schedule };
 }
 
 const charts = [];
 let wired = false;
 
 function paint(D) {
-  if (D.cur) stampSynced(D.status);
+  if (D.cur || D.week > D.status?.week) stampSynced(D.status);
   if (!absorb(D)) {
     el("banner").innerHTML = note("error", D.cur
       ? 'No live data yet. The season so far is on <a href="/standings/">Standings</a>.'
+      : D.week > D.status?.week ? `Week ${D.week} can't be shown yet. Only next week can, once its opponents are set. ` +
+        `<a href="/matchup/${ME}/">This week</a>.`
       : `Nothing was recorded for week ${D.week}. The in-game log starts at week 4 of 2026.`);
     for (const id of ["s-duel", "s-rosters", "s-totals", "s-time"]) el(id).hidden = true;
     return D.status;
@@ -1205,7 +1269,7 @@ Promise.all([loadHistory().catch(() => null), loadPositions().catch(() => null)]
 });
 
 /* Self-pacing, as /live/. A replayed week is history and is left alone. */
-if (!ASK || ASK === status?.week) {
+if (!ASK || ASK >= status?.week) {
   (async function loop() {
     for (;;) {
       await new Promise((r) => setTimeout(r, status?.mode === "live" ? POLL.live : POLL.rest));

@@ -539,7 +539,7 @@ async function fetchAll() {
     // fetched once and cached.
     loadJSON("/data/players.json", { fresh: true }).catch(() => null),
     loadJSON("/archive/projection-error.json").catch(() => null),
-    // the playoff weeks still to come; not written before the last regular week
+    // the weeks still to come, for a playoff round's second
     loadJSON("/data/ahead.json", { fresh: true }).catch(() => null),
   ]);
   return { status, live, scores, standings, players, model, ahead };

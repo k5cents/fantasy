@@ -12,7 +12,7 @@ between runs.
 | `status.json` | derived | every pass |
 | `live.json` | `live_scoring(yetToPlay, bonusWin)`, plus `winProbability` from a second `mMatchupScore` call | every pass in a game window, hourly otherwise |
 | `players.json` | `players.R`: every roster entry's slot, position, pre-game projection, points, stat line, injury status and share of his game left, from `mMatchupScore`+`mLiveScoring` and the NFL scoreboard. Bench and IR are `slot: "BE"` | with `live.json` |
-| `ahead.json` | `ahead.R`: for every playoff week still to come, the best lineup each roster could field by ESPN's projections for it, one row per starter, from `mRoster` and the NFL scoreboard | every 3 hours from the last regular-season week, and whenever the week turns |
+| `ahead.json` | `ahead.R`: for next week, and from the last regular-season week every playoff week still to come, the best lineup each roster could field by ESPN's projections for it, one row per starter, from `mRoster` and the NFL scoreboard | every 3 hours, and whenever the week turns |
 | `games.json` | the same NFL scoreboard call: each game's teams, score, clock, network, and who has the ball | with `live.json` |
 | `log/<season>-w<NN>-{players,games,teams,lines}.csv` | the same pass, appended only where a row changed | with `live.json` |
 | `scores.json` | `tidy_scores(useMatchup = FALSE)` | hourly |

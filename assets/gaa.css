@@ -370,6 +370,7 @@ code {
   padding: .15rem .45rem; border-radius: 5px;
   background: var(--raised); color: var(--muted); border: 1px solid var(--border);
 }
+.badge[hidden] { display: none; }
 .badge.warn { background: var(--accent-lo); color: var(--accent); border-color: transparent; }
 
 footer {
@@ -663,7 +664,10 @@ em.standin-key { margin-left: 0; }
 .mu-switch .owner { font-size: .76rem; }
 .mu-switch .num { margin-right: .25rem; }
 .mu-switch .num:last-child { margin-right: 0; }
-h1 .meta a { color: var(--muted); }
+h1 .meta a { color: var(--muted); white-space: nowrap; }
+/* a playoff week's line is longer than a phone is wide, and its last part is
+   the links to the weeks either side */
+#mu h1 .meta { white-space: normal; line-height: 1.5; }
 
 /* the scoreboard line over the humps */
 .mu-score {

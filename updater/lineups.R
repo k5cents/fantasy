@@ -39,7 +39,8 @@ entry_points <- function(e, sp, source = 0L) {
   if (source == 0L) 0 else NA_real_
 }
 
-#' Greedy best lineup. `score` ranks the players; returns the indices started.
+#' Greedy best lineup. `score` ranks the players; returns the indices started,
+#' named by the slot id each one fills.
 best_lineup <- function(eligible, score, counts) {
   taken <- logical(length(score))
   picked <- integer(0)
@@ -51,7 +52,7 @@ best_lineup <- function(eligible, score, counts) {
       if (!length(ok)) break
       best <- ok[which.max(score[ok])]
       taken[best] <- TRUE
-      picked <- c(picked, best)
+      picked <- c(picked, stats::setNames(best, slot))
     }
   }
   picked
