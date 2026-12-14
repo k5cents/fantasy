@@ -62,6 +62,16 @@ matchups <- gaa_scores |>
     pointsAgainst = sum(totalPoints) - totalPoints,
     .by = c(seasonId, matchupPeriodId, matchupId)
   ) |>
+  # k5 counts only the teams strictly outscored, so a tie with a team you
+  # weren't playing was worth nothing while a tied game is worth half a win.
+  # Half for each makes xW exactly the average over every other team's schedule,
+  # which is how /schedule/ describes it. Whole-point scoring made 10 such
+  # team-weeks, all 2015-16. Playoff rows have no expectedWins and stay NA.
+  mutate(
+    expectedWins = expectedWins + (n() - rank(-totalPoints, ties.method = "min") -
+      rank(totalPoints, ties.method = "min") + 1) / 2 / (n() - 1),
+    .by = c(seasonId, matchupPeriodId)
+  ) |>
   arrange(seasonId, matchupPeriodId, matchupId, desc(isHome))
 
 stopifnot(
